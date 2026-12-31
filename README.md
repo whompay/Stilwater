@@ -84,7 +84,7 @@ Stilwater on other systems. Like the PC version, a port needs your own game file
 
 | System | Status | What it can do | By | Link |
 |---|---|---|---|---|
-| **Sony PSP** | 🚧 in development | Saints Row 1: open city, driving, shooting, cutscenes and the first story missions | [whompay](https://github.com/whompay) | coming later |
+| **Sony PSP** | 🚧 in development | Saints Row 1: open city, driving, shooting, cutscenes and the first story missions | [whompay](https://github.com/whompay) | [StilwaterPSP](https://github.com/whompay/StilwaterPSP) |
 | *Your console here* | 💡 wanted | | *you?* | [tell me about it](../../issues/new?title=Port%3A%20) |
 
 **Want to bring Stilwater to another console?** [Open an issue](../../issues/new?title=Port%3A%20) with the system you have in mind and what you have made before. The engine's source code is not public yet, so get in touch before you start. Working ports get a row and a link here.
