@@ -1,25 +1,81 @@
-# Stilwater
+<p align="center">
+  <img src=".github/images/banner.jpg" alt="Stilwater. Saints Row, on a new engine." width="100%">
+</p>
 
-A new engine that plays **Saints Row** (2006) and parts of **Saints Row 2** on PC, using the files from your own copies of the games.
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.1-8b3fe0?style=for-the-badge" alt="Version 0.1">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2a0f55?style=for-the-badge" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/made%20with-Rust-2a0f55?style=for-the-badge" alt="Made with Rust">
+  <img src="https://img.shields.io/badge/mods-supported-ffb93d?style=for-the-badge" alt="Mods supported">
+</p>
 
-**This is an early version (0.1).** Expect bugs. The known ones are listed with each release.
+<h3 align="center">Play <b>Saints Row</b> (2006) and parts of <b>Saints Row 2</b> on PC,<br>on an engine written from scratch, with your own game files.</h3>
 
-## Download
-Get `Stilwater Setup.exe` from the [latest release](../../releases/latest).
+<p align="center">
+  <a href="../../releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="#features"><b>Features</b></a> &nbsp;·&nbsp;
+  <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="MODDING.md"><b>Make a mod</b></a> &nbsp;·&nbsp;
+  <a href="../../issues"><b>Report a bug</b></a>
+</p>
 
-## You need
-- Windows 10 or 11, 64-bit
-- your own Saints Row Xbox 360 disc image, World version (En, Fr, De, Es, It)
-- your own Saints Row 2 for PC
-- about 6 GB of free space
+<table>
+  <tr>
+    <td width="50%"><img src=".github/images/sr1-mission.jpg" alt="The player outside the church, next to a purple mission marker"><br><sub><b>Saints Row</b>: starting a story mission at the church</sub></td>
+    <td width="50%"><img src=".github/images/sr1-chase.jpg" alt="Ramming a car on a downtown street"><br><sub><b>Saints Row</b>: running a target off the road</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/images/sr2-radio.jpg" alt="Driving a pickup with the station name on screen"><br><sub><b>Saints Row 2</b>: driving with the car radio on</sub></td>
+    <td><img src=".github/images/graphics-menu.jpg" alt="Graphics menu in front of the church at dusk"><br><sub>Graphics options you can change while you play</sub></td>
+  </tr>
+  <tr>
+    <td><img src=".github/images/basketball.jpg" alt="Three on three basketball"><br><sub><b>Included mod</b>: streetball, one on one or three on three</sub></td>
+    <td><img src=".github/images/bowling.jpg" alt="The Gutter Ball Lanes bowling alley"><br><sub><b>Included mod</b>: a bowling alley you can walk into</sub></td>
+  </tr>
+</table>
 
-This project contains no game files, and I can't tell you where to download them.
+> [!WARNING]
+> **This is version 0.1.** Expect bugs and missing pieces, especially in Saints Row 2. Known problems are listed with each release.
+
+## Features
+
+| | Saints Row | Saints Row 2 |
+|---|:---:|:---:|
+| Open city on foot and by car | ✅ | ✅ |
+| Character creator | ✅ | ✅ |
+| Story missions | ✅ some scenes incomplete | 🚧 first part |
+| Shops, police and gangs | ✅ | 🚧 |
+| Music player and your own playlist | ✅ | ✅ |
+| Car radio | ✅ | ✅ |
+| Mods | ✅ | not yet |
+
+Both games can be played with a keyboard and mouse or with an Xbox or PlayStation controller. The button pictures on screen match what you use.
+
+## Install
+
+**You need**
+- Windows 10 or 11, 64-bit, and about 6 GB of free space
+- your own **Saints Row** Xbox 360 disc image, World version (En, Fr, De, Es, It)
+- your own **Saints Row 2** for PC
+
+**Then**
+1. Download `Stilwater Setup.exe` from the [latest release](../../releases/latest).
+2. Choose your disc image and your Saints Row 2 folder. Setup finds the Steam version by itself.
+3. Press **Install**, then play.
+
+Windows may show an "unknown publisher" warning, because the installer is not signed.
+
+> [!IMPORTANT]
+> Stilwater contains no game files. You need your own copies of both games, and I can't tell you where to download them.
 
 ## Mods
-Mods go in the `Engine\mods` folder of your install. See [MODDING.md](MODDING.md) for how to make one.
+
+Put a mod folder in `Engine\mods` and turn it on under **MODS** in the main menu. New missions, scripts, textures, props and buildings all work in Saints Row 1, and you don't have to build anything. The [modding guide](MODDING.md) starts with a first mod in five minutes, and two example mods are included.
 
 ## Found a bug?
-Open an issue. Say which game you were playing, where you were and what happened, and attach `Engine\stilwater.log`. The log can contain folder names from your PC, so look through it first.
+
+[Open an issue](../../issues/new) and say which game you were playing, where you were and what happened. Attach `Engine\stilwater.log` if you can. It may contain folder names from your PC, so look through it first.
 
 ## Legal
-A fan project. It is not affiliated with or endorsed by Volition, THQ Nordic, Deep Silver, Plaion or Microsoft. Saints Row is a trademark of its owner. The software Stilwater is built with is listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+Stilwater is a fan project. It is not affiliated with or endorsed by Volition, THQ Nordic, Deep Silver, Plaion or Microsoft. Saints Row is a trademark of its owner, and the screenshots show content that belongs to its owners. The software Stilwater is built with is listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
