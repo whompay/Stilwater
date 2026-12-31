@@ -1,0 +1,12 @@
+[package]
+name = "sr-world"
+description = "City index (.bbcity_xbox2), PVS (.pvs/.pvsv), height maps (.hmap) and chunk streaming"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+sr-chunk = { path = "../sr-chunk" }
+thiserror.workspace = true
+glam.workspace = true

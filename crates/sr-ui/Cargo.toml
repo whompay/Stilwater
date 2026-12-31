@@ -1,0 +1,15 @@
+[package]
+name = "sr-ui"
+description = "In-game HUD: layout of health, cash, clock, minimap and debug text as screen-space quads"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-font = { path = "../sr-font" }
+
+[dev-dependencies]
+sr-formats.workspace = true
+png = "0.18"
+sr-chunk = { path = "../sr-chunk" }
+sr-world = { path = "../sr-world" }

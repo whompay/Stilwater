@@ -1,0 +1,14 @@
+[package]
+name = "sr-collision"
+description = "Static world collision: chunk Havok MOPP trees decoded to world-space triangle soups"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-chunk = { path = "../sr-chunk" }
+sr-formats.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+png = "0.18"

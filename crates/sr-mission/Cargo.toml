@@ -1,0 +1,12 @@
+[package]
+name = "sr-mission"
+description = "Mission, activity, and stronghold data/state for the Stilwater engine"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-tables = { path = "../../crates/sr-tables" }
+thiserror.workspace = true
+log.workspace = true
+

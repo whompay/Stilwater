@@ -1,0 +1,18 @@
+[package]
+name = "sr-physics"
+description = "Collision and physics (rapier) built from chunk collision data"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+rapier3d = "0.30"
+glam.workspace = true
+thiserror.workspace = true
+log.workspace = true # bvh113
+sr-vehicle = { path = "../sr-vehicle" }
+
+[dev-dependencies]
+sr-tables = { path = "../sr-tables" }
+sr-collision = { path = "../sr-collision" }
+sr-formats.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "sr-xma2"
+description = "Pure Rust Xbox 360 XMA1/XMA2 packet and WMA-Pro decoder"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+sr-formats.workspace = true

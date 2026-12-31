@@ -1,0 +1,11 @@
+[package]
+name = "sr-anim"
+description = "Skeletons (.rig_xbox2) and animation clips (.anim_xbox2), plus pose sampling"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+thiserror.workspace = true
+glam.workspace = true

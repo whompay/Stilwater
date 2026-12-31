@@ -1,0 +1,22 @@
+[package]
+name = "sr-render"
+description = "wgpu renderer: meshes, textures (BC/DXT), materials, camera; headless screenshot mode"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+wgpu = "29"
+winit = "0.30"
+pollster = "0.4"
+glam.workspace = true
+bytemuck.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+sr-formats.workspace = true
+sr-tables = { path = "../sr-tables" }
+sr-ui = { path = "../sr-ui" } # hud: overlay quads
+log.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+naga = { version = "29", features = ["wgsl-in"] }

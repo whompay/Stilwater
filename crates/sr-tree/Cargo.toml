@@ -1,0 +1,13 @@
+[package]
+name = "sr-tree"
+description = "SpeedTree meshes (.spt_xbox2)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+glam.workspace = true
+
+[dev-dependencies]
+sr-formats.workspace = true

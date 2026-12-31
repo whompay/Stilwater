@@ -1,0 +1,13 @@
+[package]
+name = "sr-font"
+description = "Saints Row VF3 bitmap fonts (.vf3_xbox2 / .vf3_pc) and text layout"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+sr-formats.workspace = true
+png = "0.18"

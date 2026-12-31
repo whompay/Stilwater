@@ -1,0 +1,15 @@
+[package]
+name = "sr-vehicle"
+description = "Saints Row vehicles: .car_xbox2 parser, car assembly, handling parameters, raycast vehicle model"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+sr-tables = { path = "../sr-tables" }
+glam.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+png = "0.18"

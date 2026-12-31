@@ -1,0 +1,9 @@
+# x y z facing; the numbers are the ones the P key writes to stilwater.log
+title = Trouble at the lot
+objective = kill
+start = -479 -3.9 -70 0
+actor = -479 -3.9 -84 180
+actor_type = LC_X_M_Thug1-01
+text = Take out the Carnal who is waiting down the street.
+cash = 500
+respect = 100

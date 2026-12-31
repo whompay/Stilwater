@@ -1,0 +1,10 @@
+[package]
+name = "srtool"
+description = "Command-line inspector for Saints Row packfiles and assets"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+anyhow.workspace = true

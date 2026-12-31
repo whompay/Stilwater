@@ -1,0 +1,12 @@
+[package]
+name = "sr-xma"
+description = "XACT wave banks and XMA packet walking (no PCM decoder yet)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+sr-formats.workspace = true

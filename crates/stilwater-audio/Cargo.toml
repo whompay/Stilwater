@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+links = "stilwater-ffmpeg" # source190: build scripts of crates that use this one run after ours (psp-pack puts its own DLL over ours)
+name = "stilwater-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# verify9: real XMA2 decoding via FFmpeg 4.4 in stilwater-ffmpeg.dll (ffmpeg/)
+ffmpeg = []
+
+[dependencies]
+glam.workspace = true
+sr-xact = { path = "../sr-xact" }
+sr-xma2 = { path = "../sr-xma2" }
+thiserror.workspace = true
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Multimedia", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Threading"] }
+
+[dev-dependencies]
+sr-formats.workspace = true

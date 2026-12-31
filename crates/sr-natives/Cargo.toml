@@ -1,0 +1,9 @@
+[package]
+name = "sr-natives"
+description = "Verified metadata for the Saints Row Lua native ABI"
+edition = "2024"
+license = "Apache-2.0"
+version = "0.1.0"
+
+[dependencies]
+

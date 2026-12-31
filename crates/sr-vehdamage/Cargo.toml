@@ -1,0 +1,12 @@
+[package]
+name = "sr-vehdamage"
+description = "Vehicle damage: hitpoints from vehicles.xtbl, bullet/collision/explosion damage, smoke/fire/wreck stages"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+sr-formats.workspace = true
+sr-tables = { path = "../sr-tables" }
+thiserror.workspace = true

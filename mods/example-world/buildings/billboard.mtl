@@ -1,0 +1,8 @@
+newmtl stone
+Kd 0.32 0.31 0.28
+
+newmtl metal
+Kd 0.03 0.03 0.035
+
+newmtl picture
+map_Kd billboard.png

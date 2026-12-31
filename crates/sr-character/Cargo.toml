@@ -1,0 +1,21 @@
+[package]
+name = "sr-character"
+description = "Character assembly: cmesh parts, variants and customization, skinning palette, locomotion clips"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+sr-anim = { path = "../sr-anim" }
+sr-morph = { path = "../sr-morph" }
+sr-tables = { path = "../sr-tables" }
+sr-hash = { path = "../sr-hash" }
+glam.workspace = true
+bytemuck.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+png = "0.18"
+sr-morph = { path = "../sr-morph" }
+sr-hash = { path = "../sr-hash" }

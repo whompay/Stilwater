@@ -1,0 +1,11 @@
+[package]
+name = "sr-effects"
+description = "Compiled particle effects (.effect_xbox2, WB17)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+thiserror.workspace = true
+glam.workspace = true

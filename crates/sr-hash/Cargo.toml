@@ -1,0 +1,11 @@
+[package]
+name = "sr-hash"
+description = "Volition name hashes (bone/asset names) and .rig_xbox2 hash validation"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+thiserror.workspace = true
+glam.workspace = true

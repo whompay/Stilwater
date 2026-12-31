@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1-8b3fe0?style=for-the-badge" alt="Version 0.1">
+  <img src="https://img.shields.io/github/v/release/whompay/Stilwater?style=for-the-badge&label=version&color=8b3fe0" alt="Newest version">
+  <img src="https://img.shields.io/github/release-date/whompay/Stilwater?style=for-the-badge&label=last%20update&color=8b3fe0" alt="Date of the last update">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2a0f55?style=for-the-badge" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/made%20with-Rust-2a0f55?style=for-the-badge" alt="Made with Rust">
   <img src="https://img.shields.io/badge/mods-supported-ffb93d?style=for-the-badge" alt="Mods supported">
@@ -16,6 +17,7 @@
   <a href="#features"><b>Features</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="MODDING.md"><b>Make a mod</b></a> &nbsp;·&nbsp;
+  <a href="BUILDING.md"><b>Build it yourself</b></a> &nbsp;·&nbsp;
   <a href="#ports"><b>Ports</b></a> &nbsp;·&nbsp;
   <a href="../../issues"><b>Report a bug</b></a>
 </p>
@@ -74,6 +76,14 @@ Windows may show an "unknown publisher" warning, because the installer is not si
 > [!IMPORTANT]
 > Stilwater contains no game files. You need your own copies of both games, and I can't tell you where to download them.
 
+### Updates
+
+You only install once. Stilwater looks for new versions after you start the game, and offers the newest one the next time you play. It goes straight there from any older version, and your saves, settings, mods and game files are kept. What is new in each version is on the [Releases](../../releases) page.
+
+### Rather not run an installer?
+
+All the source code is here. [Build it yourself](BUILDING.md) with a few commands.
+
 ## Mods
 
 Put a mod folder in `Engine\mods` and turn it on under **MODS** in the main menu. New missions, scripts, textures, props and buildings all work in Saints Row 1, and you don't have to build anything. The [modding guide](MODDING.md) starts with a first mod in five minutes, and two example mods are included.
@@ -87,7 +97,11 @@ Stilwater on other systems. Like the PC version, a port needs your own game file
 | **Sony PSP** | 🚧 in development | Saints Row 1: open city, driving, shooting, cutscenes and the first story missions | [whompay](https://github.com/whompay) | [StilwaterPSP](https://github.com/whompay/StilwaterPSP) |
 | *Your console here* | 💡 wanted | | *you?* | [tell me about it](../../issues/new?title=Port%3A%20) |
 
-**Want to bring Stilwater to another console?** [Open an issue](../../issues/new?title=Port%3A%20) with the system you have in mind and what you have made before. The engine's source code is not public yet, so get in touch before you start. Working ports get a row and a link here.
+**Want to bring Stilwater to another console?** [Open an issue](../../issues/new?title=Port%3A%20) with the system you have in mind and what you have made before. The [source code](BUILDING.md) is all here, and the PSP port is a good example to start from. Working ports get a row and a link here.
+
+## Help out
+
+Pull requests are welcome, for the engine and for the [PSP port](https://github.com/whompay/StilwaterPSP). [BUILDING.md](BUILDING.md) shows how to build it and what is where.
 
 ## Found a bug?
 

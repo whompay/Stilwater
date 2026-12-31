@@ -1,0 +1,10 @@
+[package]
+name = "sr-formats"
+description = "Readers for Saints Row (Xbox 360) file formats"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+flate2.workspace = true
+thiserror.workspace = true

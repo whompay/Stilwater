@@ -1,0 +1,11 @@
+[package]
+name = "sr-chunk"
+description = "World chunks (.bbchunk_xbox2): geometry, materials, static object placement, collision blocks"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+thiserror.workspace = true
+glam.workspace = true

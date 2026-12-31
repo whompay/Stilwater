@@ -1,0 +1,57 @@
+[package]
+name = "stilwater"
+description = "The game executable: window, main loop, ties every crate together"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+# verify9: sound output (WASAPI + XACT banks)
+stilwater-audio = { path = "../stilwater-audio", features = ["ffmpeg"] } # cutscene10: enabled, FFmpeg XMA2 (sr-xma2 alone fails on CUTSCENES)
+sr-xact = { path = "../sr-xact" } # cutscene10: enabled
+sr-formats.workspace = true
+sr-chunk = { path = "../sr-chunk" }
+sr-world = { path = "../sr-world" }
+sr-render = { path = "../sr-render" }
+# phys: walk mode (src/player.rs)
+sr-physics = { path = "../sr-physics" }
+sr-collision = { path = "../sr-collision" }
+# entities: player body, demo characters and cars (src/entities.rs)
+sr-character = { path = "../sr-character" }
+sr-hash = { path = "../sr-hash" } # look25: eye colour variant id
+sr-anim = { path = "../sr-anim" }
+sr-morph = { path = "../sr-morph" } # face16: cutscene lip sync (cutscene/faces.rs)
+sr-vehicle = { path = "../sr-vehicle" }
+# peds: ambient pedestrians (src/peds.rs)
+sr-ai = { path = "../sr-ai" } # (also uses sr-tables, listed below)
+# drive: handling tables for drivable cars (src/drive.rs)
+sr-tables = { path = "../sr-tables" }
+# hud: in-game HUD (src/hud.rs)
+sr-ui = { path = "../sr-ui" }
+sr-font = { path = "../sr-font" }
+# combat: weapons, health, cash, notoriety (src/combat.rs)
+sr-gameplay = { path = "../sr-gameplay" }
+# lc01: mission scripts (src/mission/)
+sr-script = { path = "../sr-script" }
+sr-cutscene = { path = "../sr-cutscene" }
+mlua = { version = "0.11", features = ["lua51", "vendored"] }
+# world: SpeedTree placements + models baked into chunks (src/trees.rs)
+sr-props = { path = "../sr-props" }
+sr-tree = { path = "../sr-tree" }
+# vehdamage: car hit points, smoke/fire/wreck (src/drive.rs)
+sr-vehdamage = { path = "../sr-vehdamage" }
+# adopt7: ambient traffic director (src/traffic.rs)
+stilwater-traffic2 = { path = "../stilwater-traffic2" }
+bytemuck.workspace = true
+winit = "0.30"
+glam.workspace = true
+# adopt1: SR1 player move state machine (src/movement.rs)
+stilwater-move = { path = "../stilwater-move" }
+# adopt1: character creator errors (src/creator.rs)
+thiserror.workspace = true
+flate2.workspace = true
+# mods175: PNG previews / textures of mods (already used by other crates)
+png = "0.18"
+anyhow.workspace = true
+log.workspace = true
+env_logger = "0.11"

@@ -1,0 +1,11 @@
+[package]
+name = "sr-morph"
+description = "Character morph targets (.morph_xbox2)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+thiserror.workspace = true
+glam.workspace = true

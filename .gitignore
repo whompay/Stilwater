@@ -1,0 +1,11 @@
+/target
+/extracted
+/out
+*.iso
+*.vpp_xbox2
+*.vpp_pc
+/installer/package
+/installer/payload*
+/installer/stilwater/payload*
+*.wav
+*.bik

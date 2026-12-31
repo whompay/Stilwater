@@ -1,0 +1,11 @@
+[package]
+name = "sr-tables"
+description = "Game data tables (.xtbl XML) with typed views for vehicles, weapons, characters, etc."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+quick-xml = "0.41"
+sr-formats.workspace = true
+thiserror.workspace = true

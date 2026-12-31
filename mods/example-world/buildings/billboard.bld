@@ -1,0 +1,7 @@
+# a billboard across from the bowling alley
+mesh  billboard.obj
+col   billboard_col.obj
+# x y z facing [scale]: copy the "you stand at" / "you look at" numbers of the P key from modinfo.txt
+place -463 -3.95 -57 0
+# the picture glows a little at night
+glow  picture 0.8

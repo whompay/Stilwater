@@ -1,0 +1,10 @@
+[package]
+name = "sr-xact"
+description = "XACT audio banks (.xwb wave banks, .xsb sound banks, .xgs settings)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+thiserror.workspace = true

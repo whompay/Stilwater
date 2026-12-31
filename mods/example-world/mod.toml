@@ -1,0 +1,10 @@
+# An example to copy: things in the city. Guide: docs/MODDING.md
+format = 1
+id = "example-world"
+name = "Example World"
+author = "Stilwater"
+version = "1.0"
+game = "sr1"
+default = false
+description = """
+Shows modders how to change the city: a new billboard across the street from the bowling alley, traffic cones instead of fire hydrants."""

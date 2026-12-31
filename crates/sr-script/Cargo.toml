@@ -1,0 +1,12 @@
+[package]
+name = "sr-script"
+description = "Lua script host: runs the original mission/district/cutscene scripts against a native API"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+mlua = { version = "0.11", features = ["lua51", "vendored"] }
+sr-formats.workspace = true
+thiserror.workspace = true
+log.workspace = true

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "sr-ai"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+thiserror.workspace = true
+sr-chunk = { path = "../../crates/sr-chunk" }
+sr-tables = { path = "../../crates/sr-tables" }
+sr-formats = { path = "../../crates/sr-formats" }
+

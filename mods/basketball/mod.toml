@@ -1,0 +1,15 @@
+# Stilwater mod. How to make your own: docs/MODDING.md
+format = 1
+id = "basketball"
+name = "Basketball"
+author = "Whompay"
+version = "1.0"
+game = "sr1"
+default = true
+order = 10
+features = ["basketball"]       # the game itself is part of the engine
+preview = "preview.png"
+description = """
+Streetball on the Projects court. Walk onto the court and press E: 1 on 1, or 3 on 3 with the Saints against the Vice Kings, Los Carnales or the Westside Rollerz, first to 21.
+
+The data used in this project was obtained from mocap.cs.cmu.edu (CMU Graphics Lab Motion Capture Database)."""

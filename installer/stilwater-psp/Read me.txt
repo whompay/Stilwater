@@ -1,0 +1,32 @@
+Stilwater PSP 0.1
+
+On a PSP
+  Needs custom firmware (homebrew). The game belongs in PSP\GAME\StilwaterPSP on the memory stick.
+  Start it under Game > Memory Stick.
+
+In PPSSPP
+  File > Load, then choose EBOOT.PBP in this folder.
+  If you record with OBS and it gets slow: Settings > Graphics > Backend > Direct3D 11.
+
+Controls
+  Stick            Move
+  D-pad left/right Turn the camera
+  Cross            Sprint (hold), gas in a car, select in menus
+  Square           Jump, brake in a car
+  Triangle         Shoot, use, enter shops
+  Circle           Reload, back in menus
+  L                Aim (hold)
+  R                Weapon wheel (hold)
+  Start            Pause
+
+This is an early version. The first missions, two activities, the shops and the character creator work;
+the rest of the story does not yet. Some shops are missing their floor or walls.
+This version still needs testing on a real PSP.
+
+Saved games are on the memory stick in the PSP folder (stilwater-save.txt), so deleting or updating the
+game keeps them.
+
+Setup made every game file here from your own Saints Row disc. Please don't share this folder.
+
+Stilwater is a fan project. It is not affiliated with or endorsed by the makers of Saints Row.
+The software it is built with is listed in "Third-party notices.txt".

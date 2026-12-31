@@ -1,0 +1,10 @@
+# An example to copy: a small mission and a small script. Guide: docs/MODDING.md
+format = 1
+id = "example-mod"
+name = "Example Mod"
+author = "Stilwater"
+version = "1.0"
+game = "sr1"
+default = false
+description = """
+Shows modders how it works. A marker across the street from the burnt-out lot in the Projects starts a short mission. Press J anywhere for a little help from the script."""

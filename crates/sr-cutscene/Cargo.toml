@@ -1,0 +1,11 @@
+[package]
+name = "sr-cutscene"
+description = "Cutscene scripts (.cts)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+sr-formats.workspace = true
+thiserror.workspace = true
+glam.workspace = true

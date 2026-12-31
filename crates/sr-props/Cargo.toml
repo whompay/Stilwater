@@ -1,0 +1,18 @@
+[package]
+name = "sr-props"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+glam.workspace = true
+log.workspace = true
+sr-chunk = { path = "../../crates/sr-chunk" }
+sr-collision = { path = "../../crates/sr-collision" }
+sr-formats = { path = "../../crates/sr-formats" }
+sr-tables = { path = "../../crates/sr-tables" }
+thiserror.workspace = true
+
+[dev-dependencies]
+sr-formats.workspace = true
