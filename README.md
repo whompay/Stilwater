@@ -81,6 +81,12 @@ Put a mod folder in `Engine\mods` and turn it on under **MODS** in the main menu
 
 [Open an issue](../../issues/new) and say which game you were playing, where you were and what happened. Attach `Engine\stilwater.log` if you can. It may contain folder names from your PC, so look through it first.
 
+## License
+
+Copyright 2026 whompay. Stilwater is released under the [Apache License 2.0](LICENSE).
+
+The license does not cover content from the Saints Row games, including what the screenshots show, or the [third-party software](THIRD-PARTY-NOTICES.txt), which keeps its own licenses. FFmpeg, for example, is under the LGPL.
+
 ## Legal
 
 Stilwater is a fan project. It is not affiliated with or endorsed by Volition, THQ Nordic, Deep Silver, Plaion or Microsoft. Saints Row is a trademark of its owner, and the screenshots show content that belongs to its owners. The software Stilwater is built with is listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
