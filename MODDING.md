@@ -198,7 +198,7 @@ What you can use (all in the table `stilwater`):
     spawn_car(x, y, z, facing)      at most 8 per game; they stay after LOAD GAME until
                                     Stilwater is closed
 
-Free keys: I J L M O U and the numbers the game does not use. K, P, T, V, H, F1, F5, F8, F9, F10 already do something.
+Free keys: I J L M O U and the numbers the game does not use. K, P, T, V, H, F1, F5, F8, F9, F10 (trainer; Shift+F10 = director) already do something.
 
 A complete script:
 

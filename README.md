@@ -47,9 +47,14 @@
 | Shops, police and gangs | ✅ | 🚧 |
 | Music player and your own playlist | ✅ | ✅ |
 | Car radio | ✅ | ✅ |
+| Trainer (F10) | ✅ | ✅ no respect or car repair |
 | Mods | ✅ | not yet |
 
 Both games can be played with a keyboard and mouse or with an Xbox or PlayStation controller. The button pictures on screen match what you use.
+
+### Built-in trainer
+
+Press **F10** for god mode, infinite ammo, money and sprint, never wanted, all weapons, car spawning, time of day and teleport to your waypoint. Everything starts off. Money, respect and weapons you get from it are saved, so use a separate save if you want to keep your progress clean.
 
 ## Install
 
