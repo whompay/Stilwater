@@ -92,7 +92,7 @@ impl Shops {
             log::warn!("app143: no customization_stores entry for {:?}", self.cat.sites[site].label);
             return None;
         };
-        let lines = s.sorted(store.items.clone()).into_iter().map(|(i, v)| self.item_line143(s, i, v)).collect();
+        let lines = s.sorted(store.items.clone()).into_iter().filter(|(i, _)| crate::sr2clothes188::suits(&s.items[*i], &self.looks143.look)).map(|(i, v)| self.item_line143(s, i, v)).collect();
         Some((lines, LookMenu { title: self.txt(&store.display, &store.name.replace('_', " ")), ..Default::default() }))
     }
 
@@ -112,7 +112,7 @@ impl Shops {
     fn wardrobe143(&self, s: &Stock) -> (Vec<Line>, LookMenu) {
         let w = &self.looks143.look.wardrobe;
         let mut list: Vec<(usize, Vec<usize>)> = Vec::new();
-        for (i, it) in s.items.iter().enumerate().filter(|(_, it)| it.region.is_empty()) {
+        for (i, it) in s.items.iter().enumerate().filter(|(_, it)| it.region.is_empty() && crate::sr2clothes188::suits(it, &self.looks143.look)) {
             let v: Vec<usize> = (0..it.variants.len()).filter(|&v| w.owns(&it.name, &it.variants[v].name)).collect();
             if !v.is_empty() {
                 list.push((i, v));
@@ -449,12 +449,14 @@ impl Shops {
             let legs = it.region.to_ascii_lowercase().contains("leg");
             let top = ["coat", "overshirt", "undershirt"];
             let all = ["coat", "overshirt", "undershirt", "pants", "belts", "shoes", "socks"];
-            return if legs { all.iter().map(|x| x.to_string()).collect() } else { top.iter().map(|x| x.to_string()).collect() };
+            return if legs { all.iter().chain(&["suit"]).map(|x| x.to_string()).collect() } else { top.iter().chain(&["suit"]).map(|x| x.to_string()).collect() };
         }
         let o: Outfit = data::resolve(s, w);
-        s.obscure.get(&it.category.to_ascii_lowercase()).into_iter().flatten().filter(|(slot, flag)| {
+        let mut set: std::collections::BTreeSet<String> = s.obscure.get(&it.category.to_ascii_lowercase()).into_iter().flatten().filter(|(slot, flag)| {
             flag.is_empty() || o.pieces.iter().any(|p| p.slot == *slot && s.items[p.item].wears[p.wear].active.contains(flag))
-        }).map(|(slot, _)| slot.clone()).collect()
+        }).map(|(slot, _)| slot.clone()).collect();
+        crate::sr2clothes188::hide_more(it, &mut set); // sr2clothes188
+        set
     }
 
     /// app.rs, each frame after `update`: follow the saved look, show the try-on, store what was bought.

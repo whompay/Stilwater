@@ -36,6 +36,13 @@ fn qa_prefix() -> Option<String> {
     std::env::var("STILWATER_PHONE117_QA").ok().filter(|v| !v.trim().is_empty())
 }
 
+static QA188_T: std::sync::Mutex<f32> = std::sync::Mutex::new(0.0);
+/// phone188 QA: the button test in a car.
+fn qa188() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("STILWATER_PHONE188_QA").is_ok_and(|v| v.trim() == "1"))
+}
+
 /// One retail story call (mission_global.lua audio_play_for_cellphone).
 #[derive(Debug)]
 pub(crate) struct Call {
@@ -315,13 +322,27 @@ impl Running {
         log::info!("phone114 qa: shot {id} {what} {n}");
     }
 
+    /// phone188 QA (STILWATER_PHONE188_QA=1 only): a car beside the player at 6 s, F at 8 s, the phone rings from 15 s on while he sits in it.
+    fn phone188_qa(&mut self, dt: f32) {
+        let mut t = QA188_T.lock().unwrap_or_else(|e| e.into_inner());
+        let b = *t;
+        *t += dt;
+        let at = |x: f32| b < x && *t >= x;
+        if at(6.0) { crate::qa_live::QA_SPAWN62.store(true, std::sync::atomic::Ordering::Relaxed); }
+        if at(8.0) { crate::qa_live::QA_ENTER138.store(true, std::sync::atomic::Ordering::Relaxed); }
+        if *t as i32 != b as i32 { log::info!("phone188 qa: {:.0} s, in vehicle {}", *t, self.player.in_vehicle()); }
+    }
+
     /// phone114: once per frame (also in menus: pauses the call).
     pub(super) fn phone114_frame(&mut self, dt: f32, menu: bool) {
         if !on() {
             return;
         }
+        if qa188() && !menu { self.phone188_qa(dt); }
         let mut st = ST.with(|s| std::mem::take(&mut *s.borrow_mut()));
         self.phone114_step(&mut st, dt, menu);
+        crate::phone188::set_ringing(matches!(st.phase, Phase::Ring(_)) && !menu); // phone188: the action button answers and does nothing else
+        crate::phone188::set_story(matches!(st.phase, Phase::Talk(_)));
         ST.with(|s| *s.borrow_mut() = st);
     }
 
@@ -374,7 +395,7 @@ impl Running {
                 }
                 st.wait += dt;
                 let delay = if qa_prefix().is_some() { c.delay.min(2.0) } else { c.delay };
-                if st.wait >= delay {
+                if st.wait >= delay && (!qa188() || (self.player.in_vehicle() && *QA188_T.lock().unwrap_or_else(|e| e.into_inner()) > 15.0)) {
                     log::info!("phone114: {} calling ({} rings x {:.1} s, conv {})", c.caller, c.rings, c.interval, c.cue);
                     st.phase = Phase::Ring(0.0);
                     st.rings_done = 0;
@@ -408,10 +429,14 @@ impl Running {
                 }
                 set_view(Some(View { prompt: true, caller: c.caller.to_owned(), subtitle: None }));
                 let down = self.keys.contains(&KeyCode::KeyE);
-                let pressed = down && !st.key_down;
+                let pressed = (down && !st.key_down) || crate::phone188::take_answer(); // phone188: + pad button / key handler
                 st.key_down = down;
                 if t > 0.5 {
                     self.phone114_shot(st, "ring", 1);
+                }
+                if qa188() && t >= 1.5 && t - dt < 1.5 {
+                    crate::pers159::QA_PAD165.store(crate::input_device::Y, std::sync::atomic::Ordering::Relaxed);
+                    log::info!("phone188 qa: pad Y while ringing, in vehicle {}", self.player.in_vehicle());
                 }
                 let auto = t >= c.rings as f32 * c.interval;
                 if pressed || auto {

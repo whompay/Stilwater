@@ -205,6 +205,7 @@ pub(crate) fn build_body(look: &Sr2Look) -> Option<crate::sr2_peds::CpuBody> {
         let (variant, colors) = if crate::sr2_store89::on() { let (v, c, _) = crate::sr2_store89::split_var(variant); (v, c) } else { (variant.clone(), Vec::new()) }; // store89: 'VARIANT|C1;C2;C3|WEAR' from the retail store (colours picked there)
         outfit.push(wear::Worn { item: it.name.clone(), mesh: String::new(), variant, colors, slot });
     }
+    if crate::wear158::bare(look) { crate::sr2clothes188::pick_meshes(&mut outfit, &items, &look.clothes, &[]); } // sr2clothes188: chosen wear options
     if crate::sr2_tat90::on() {
         // tat90: try-on strip (store90 tattoo store / QA): clothes over the tattoo regions hidden for this build only
         let lv = crate::sr2_tat90::strip90();
@@ -272,6 +273,7 @@ pub(crate) fn build_body(look: &Sr2Look) -> Option<crate::sr2_peds::CpuBody> {
         let k = |v: u16| v == 0 || mine.contains(&(v as u32)) || !(if head { &obsc_head } else { &obsc }).contains(&(v as u32));
         let n0 = parts.len(); // chmat86e
         log.push(wear::build_mesh(&inst, &r.mesh, &morph_w, &k, &r.materials, &r.colors, None, &mut parts, &mut textures, &mut body_skin));
+        if crate::wear158::bare(look) && crate::sr2clothes188::lost_shoes(&r.slot, parts.len() - n0) { log.push(wear::build_mesh(&inst, &r.mesh, &morph_w, &|_| true, &r.materials, &r.colors, None, &mut parts, &mut textures, &mut body_skin)); } // sr2clothes188
         if let Some((lo, cn)) = &r.logo {
             // chmat86e: logo texture + colour into the item's bb-cloth2 decal layer
             let col = pools.get(cn).unwrap_or([1.0; 3]);

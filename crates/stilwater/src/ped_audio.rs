@@ -362,7 +362,19 @@ pub(crate) fn comp168_on() -> bool {
     *ON.get_or_init(|| std::env::var("STILWATER_COMP168").map_or(true, |v| v.trim() != "0"))
 }
 #[derive(Default)]
-struct Comp168 { t: f32, fired: f32, deaths: Vec<Vec3>, global: HashMap<&'static str, f32>, local: HashMap<(u64, &'static str), f32>, host: HashMap<u64, bool>, engaged: HashMap<u64, bool>, roll: u64 }
+struct Comp168 { t: f32, fired: f32, deaths: Vec<Vec3>, global: HashMap<&'static str, f32>, local: HashMap<(u64, &'static str), f32>, host: HashMap<u64, bool>, engaged: HashMap<u64, bool>, roll: u64, fight188: Option<f32>, alert188: f32 }
+/// talk188: quiet seconds a companion keeps after the last bark, per COMP168_SIT row; a fight is over after this long without
+/// anybody engaged; the alert is given up after this long (all GUESSED: retail's 0.25-2 s delays alone chain line after line).
+const GAP188: [f32; 4] = [12.0, 12.0, 4.0, 5.0];
+const FIGHT_OVER188: f32 = 20.0;
+const ALERT188: f32 = 4.0;
+/// talk188: one alert per fight: a new fight starts when nobody was engaged for FIGHT_OVER188.
+fn new_fight188(last: &mut Option<f32>, engaged: bool, t: f32) -> bool {
+    if !engaged { return false; }
+    let new = last.is_none_or(|l| t - l > FIGHT_OVER188);
+    *last = Some(t);
+    new
+}
 thread_local! { static COMP168: RefCell<Comp168> = RefCell::new(Comp168 { fired: -1e9, roll: 0x2545_F491_4F6C_DD1D, ..Default::default() }); }
 /// (situation, Global_Delay s, Local_Delay s, ChanceToPlay %) - persona_situations.xtbl VERIFIED.
 const COMP168_SIT: [(&str, f32, f32, u64); 4] = [
@@ -399,9 +411,15 @@ pub(crate) fn companions168(dt: f32, listener: Vec3, player_fired: bool, live: b
                 say.push((cm.0, if c.t - c.fired < 1.5 { 0 } else { 1 }));
             }
         }
+        let talk188 = crate::mvoice119::talk188();
+        if talk188 {
+            let t = c.t;
+            if new_fight188(&mut c.fight188, comps.iter().any(|x| x.4), t) { c.alert188 = t + ALERT188; }
+            if t < c.alert188 && let Some(cm) = comps.iter().find(|x| x.4) { say.push((cm.0, 2)); }
+        }
         for cm in comps {
             let was = c.engaged.insert(cm.0, cm.4).unwrap_or(false);
-            if cm.4 && !was { say.push((cm.0, 2)); }
+            if cm.4 && !was && !talk188 { say.push((cm.0, 2)); }
             if cm.5 { say.push((cm.0, 3)); }
         }
     });
@@ -412,19 +430,21 @@ pub(crate) fn companions168(dt: f32, listener: Vec3, player_fired: bool, live: b
         let cue = crate::voice167::override_for_human(&cm.1, &[sit]).or_else(|| crate::voice167::override_for(&persona, &[sit]));
         let Some(cue) = cue else { continue };
         let d = (cm.3 - listener).length();
+        if crate::mvoice119::talk188() && (d > HEAR || !crate::mvoice119::bark_ok188(GAP188[k])) { continue; } // talk188: somebody speaks / too soon: the situation keeps its turn
         let ok = COMP168.with(|c| {
             let mut c = c.borrow_mut();
             let t = c.t;
             if c.global.get(sit).is_some_and(|x| t - x < gd) || c.local.get(&(id, sit)).is_some_and(|x| t - x < ld) { return false; }
             c.global.insert(sit, t);
             c.local.insert((id, sit), t);
+            if k == 2 { c.alert188 = -1e9; } // talk188: said
             c.roll ^= c.roll << 13; c.roll ^= c.roll >> 7; c.roll ^= c.roll << 17;
             c.roll % 100 < chance
         });
         log::info!("comp168: {} ({persona}) '{sit}' -> override {cue:?} d {d:.1} m: {}", cm.1, if ok { "plays" } else { "delay / chance" });
         if !ok || cue.is_empty() || d > HEAR { continue; }
         let g = (1.0 - (d - 3.0).max(0.0) / (HEAR - 3.0).max(1.0)).clamp(0.2, 1.0);
-        crate::mvoice119::play_at167(&cue, &cm.1, g);
+        crate::mvoice119::play_companion188(&cue, &cm.1, g);
     }
 }
 
@@ -590,6 +610,7 @@ impl Rt {
         // 'threat - damage received (firearm)' -> BFVK1_VK1_ATTACK) replaces this persona's own line for that situation; the
         // cue resolves through the retail voice table (mvoice119), distance gain linear 3 m .. range (GUESSED falloff).
         if let Some(cue) = crate::voice167::override_for(&prefix, sit_names167(ev)) {
+            if !crate::mvoice119::quiet188() { return false; } // talk188: not over a mission line
             self.global.insert(code, self.t);
             if let Some(m) = self.peds.get_mut(&id) { m.last.insert(code, self.t); }
             if (self.rand() % 100) as u32 >= s.chance { return false; }
@@ -867,6 +888,15 @@ fn loader(dir: std::path::PathBuf, rx: Receiver<String>, tx: Sender<Res>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn talk188_one_alert_per_fight() {
+        let mut last = None;
+        assert!(!new_fight188(&mut last, false, 1.0));
+        assert!(new_fight188(&mut last, true, 2.0));
+        assert!(!new_fight188(&mut last, false, 3.0));
+        assert!(!new_fight188(&mut last, true, 10.0), "the same fight goes on");
+        assert!(new_fight188(&mut last, true, 40.0));
+    }
     #[test]
     fn keys_and_prefixes() {
         assert_eq!(cue_key("WMMID_MIS_WALKBY_3"), "WMMID_MIS_WALKBY");

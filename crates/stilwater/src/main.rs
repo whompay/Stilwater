@@ -89,6 +89,7 @@ mod trees; // world: SpeedTrees placed by the chunks
 mod water; // world2: water surfaces (height queries)
 mod player55; // player55: retail fall damage + water fx (splash / ripples / swim spray)
 mod traffic; // adopt7: ambient road traffic
+mod corpse188; // corpse188: killed actors stay down, ragdolls stay out of walls
 mod hit178; // fix178 #63: retail melee flinch pick + stagger step
 mod keypost177; // fix177 QA only: real key messages to our own window (#149)
 mod bugrep176; // fix176 #149: F11 = one-key bug report
@@ -133,6 +134,7 @@ mod store_mouse178; // ui178: mouse in the store screens
 mod save178; // ui178 SAVE178: loads give back everything that was saved
 mod item168; // wheel168 (#307): retail SR1 item radial (food / drinks / booze / weed) + inventory + drug effects
 mod wear158; // wear158: SR1 store / wardrobe clothes on the fem157 female body
+mod sr2clothes188; // sr2clothes188: SR2 clothing in the SR1 stores and wardrobe, male and female player
 mod sr2_creator; // sr2play55: SR2-mode player creator (F2)
 mod sr2_qa55; // sr2play55: STILWATER_SR2_MAP=1 + SR2-mode QA shots
 mod sr2_wear; // wear51: SR2 clothes + hair for the player (STILWATER_WEAR50=1)
@@ -246,6 +248,8 @@ mod sr2_tat90; // tat90: tattoos on the player body (strip try-on, QA), STILWATE
 mod sr2_odd96; // odd96: cutscene slates outside the scene chunks (TSSP02-01 slate_courthouse), STILWATER_ODD96
 mod sr2_bottle96; // bottle96: retail cutscene CSEffects (TSSP02-01 bottle smash ctscn_tssp02-01), STILWATER_BOTTLE96
 mod mvoice119; // play119 #65: SR1 mission dialogue (audio_play_for_character) playback
+mod los188; // los188: walls / cars stop NPC bullets and hide the player
+mod phone188; // phone188: phone animation on foot + the ringing phone owns the action button
 mod persona128; // play128 #60: retail mission persona overrides (companion run-over / crash lines)
 mod voice167; // voice167 #304: retail mission voice table (voice_xbox2 hash lookup), overrides, mission subtitles
 mod recruit167; // recruit167 (#305): retail group recruit, max followers, follower portraits, empty slots, whistle

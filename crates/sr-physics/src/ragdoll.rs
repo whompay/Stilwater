@@ -284,6 +284,20 @@ impl PhysicsWorld {
         }
     }
 
+    /// corpse188: move ONE body of a ragdoll by `d`; its speed into the wall (against the unit normal `n`) is cleared.
+    pub fn ragdoll_body_shift188(&mut self, id: RagdollId, body: usize, d: Vec3, n: Vec3) {
+        let Some(h) = self.rag.sets.get(&id.0).and_then(|hs| hs.get(body).copied()) else { return };
+        if !(d.is_finite() && n.is_finite()) { return; }
+        if let Some(b) = self.bodies.get_mut(h) {
+            let mut p = *b.position();
+            p.translation.vector += vector![d.x, d.y, d.z];
+            b.set_position(p, true);
+            let v = *b.linvel();
+            let into = v.x * n.x + v.y * n.y + v.z * n.z;
+            if into < 0.0 { b.set_linvel(v - vector![n.x, n.y, n.z] * into, true); }
+        }
+    }
+
     /// act145 (#254): add `dv` (m/s) to every body of a ragdoll (a car hits a limp body).
     pub fn ragdoll_add_vel145(&mut self, id: RagdollId, dv: Vec3) {
         let Some(hs) = self.rag.sets.get(&id.0).cloned() else { return };

@@ -737,6 +737,9 @@ impl Bot {
                     if let Ok(mut q) = crate::combat::WHIPKD125.lock() { q.push((w.1, w.2)); }
                     log::info!("whipkd126 QA: landed pistol whip on actor {}", w.1);
                 }
+                // corpse188 QA (STILWATER_CORPSE188_QA=<s>): the whipped man is killed at <s> (4.5 = while he lies)
+                let kq = env_f("STILWATER_CORPSE188_QA", 0.0);
+                if w.0 == 2 && kq > 0.0 && dt0 >= kq { w.0 = 3; app.combat.extra_hits.push((w.1, true)); log::info!("corpse188 QA: actor {} killed {:.1} s after the whip", w.1, dt0 - 3.0); }
                 let k = (dt0 / 0.25) as i32;
                 if (2.75..7.0).contains(&dt0) && k != w.3 { w.3 = k; drop(w); return (false, self.shot(&format!("wk_{k:02}"))); }
                 return (false, None);
@@ -1375,7 +1378,11 @@ impl Bot {
                     (0..16).map(|i| { let a = i as f32 * std::f32::consts::TAU / 16.0; let d = Vec3::new(a.sin(), 0.0, a.cos());
                         let free = [-1.2f32, 0.0, 1.2].iter().map(|&s| { let q = o + Vec3::new(d.z, 0.0, -d.x) * s;
                             app.player.physics().raycast_static(q, d, 60.0).map_or(60.0, |h| (h.point - q).length()) }).fold(60.0f32, f32::min);
-                        (d, free) }).max_by(|x, y| x.1.total_cmp(&y.1))
+                        (d, free) }).max_by(|x, y| {
+                            // eject188 QA (STILWATER_EJECT188_QA=1): toward a wall about 8 m away instead
+                            let k = |f: f32| if std::env::var("STILWATER_EJECT188_QA").is_ok_and(|v| v.trim() == "1") { -(f - 8.0).abs() } else { f };
+                            k(x.1).total_cmp(&k(y.1))
+                        })
                 } else { None };
                 if b.0 >= 0.0 && self.t - b.0 >= 4.0 && let Some(id) = app.drive.driving_id() && let Some(v) = app.player.physics_mut().vehicle_mut(id) {
                     let f = v.sim.forward();
@@ -1704,6 +1711,14 @@ impl Bot {
                 return (false, cap);
             }
             if let Some(a) = app.mission.actors.list.iter().find(|a| a.alive && a.name.eq_ignore_ascii_case(n)) {
+                // homie188 QA (STILWATER_HOMIE188_QA=<s>, bot only): stand beside each kill target for <s> seconds first, so the party fights alone.
+                let wait188 = env_f("STILWATER_HOMIE188_QA", 0.0);
+                if wait188 > 0.0 {
+                    static H: std::sync::Mutex<(String, f32)> = std::sync::Mutex::new((String::new(), 0.0));
+                    let mut h = H.lock().unwrap_or_else(|e| e.into_inner());
+                    if h.0 != *n { *h = (n.clone(), self.t); }
+                    if self.t - h.1 < wait188 { return (false, cap); }
+                }
                 log::info!("BOT33 {:.1}s kill {n} (id {})", self.t, a.id);
                 app.combat.extra_hits.push((a.id, true));
                 return (false, cap);

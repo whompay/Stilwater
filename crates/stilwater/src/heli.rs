@@ -1502,7 +1502,7 @@ impl Helis {
                         let from = m.transform_point3(Vec3::new(0.0, 0.5, 0.6));
                         let aim = player_pos + Vec3::Y * 1.2;
                         let dir = (aim - from).normalize_or_zero();
-                        let clear = physics.raycast_static(from, dir, ((aim - from).length() - 0.5).max(0.1)).is_none();
+                        let clear = physics.raycast_static(from, dir, ((aim - from).length() - if crate::los188::on() { 0.05 } else { 0.5 }).max(0.1)).is_none();
                         combat.fx.muzzle_flash(from, dir);
                         p.shots += 1;
                         if clear && roll < CREW_HIT_CHANCE {

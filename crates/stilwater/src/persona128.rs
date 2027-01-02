@@ -34,6 +34,7 @@ struct St {
     t: f32,
     last: [f32; 2],
     roll: u64,
+    last_n188: u64,
 }
 static ST: Mutex<Option<St>> = Mutex::new(None);
 
@@ -77,7 +78,7 @@ pub(crate) fn event(k: usize) {
 }
 
 /// Mission end: drop every override (retail scripts remove them in their cleanup).
-pub(crate) fn clear() { crate::voice167::ov_stop(None, true, ""); crate::voice167::clear_sub(); with(|s| { s.ov.clear(); s.events = [0; 2]; }); } // voice167: + all-situation store
+pub(crate) fn clear() { crate::voice167::ov_stop(None, true, ""); crate::voice167::clear_sub(); crate::mvoice119::flush188(); crate::phone188::set_script(false); /* talk188 */ with(|s| { s.ov.clear(); s.events = [0; 2]; }); } // voice167: + all-situation store
 
 /// QA only (STILWATER_PERSONA128_QA=1): every party member counts as riding and a hit-human / hit-vehicle event is
 /// injected every 6 s while an override exists (log proof that the retail cue resolves and plays).
@@ -109,13 +110,16 @@ pub(crate) fn frame(dt: f32, riders: &[String]) {
             let r = (s.roll >> 33) % 100;
             s.last[k] = s.t; // retail: the situation's turn is used by the roll too (GUESSED)
             if r as u32 >= CHANCE { log::info!("persona128: {} by {who}: chance roll {r} >= {CHANCE}", SITUATIONS[k]); continue; }
-            let n = 1 + (s.roll >> 20) % 3;
+            let mut n = 1 + (s.roll >> 20) % 3;
+            if crate::mvoice119::talk188() && n == s.last_n188 { n = n % 3 + 1; } // talk188: not the same line twice in a row
+            s.last_n188 = n;
             play = Some((format!("{cue}|{cue}_{n}|{cue}_1"), who));
             break;
         }
     });
     if let Some((cue, who)) = play {
         log::info!("persona128: plays {cue} ({who})");
-        crate::mvoice119::play(&cue, &who);
+        // talk188: it cuts the line being said, which is not taken up again (GUESSED: no retail rule found)
+        if crate::mvoice119::talk188() { crate::mvoice119::play_comment188(&cue, &who); } else { crate::mvoice119::play(&cue, &who); }
     }
 }

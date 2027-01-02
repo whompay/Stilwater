@@ -1396,6 +1396,7 @@ impl Running {
         self.bikes.player_pose53(&mut self.entities, &mut self.ragdolls, &mut self.player, sdt); // bike45: the player character rides the motorbike (SR2 rider clips on the SR1 rig); bike53: + crash ragdoll / get-up
         crate::sr2_cars::player_pose45(&mut self.entities); // sr2cars45: car-jack pull clip (SR2 AUTO_EntrL_Extct_Pull on the SR1 rig)
         self.bowl162_pose(); // bowl162: bowling body clips + ball in the hand (after every other player pose override)
+        if !cinematic { self.combat.phone188_pose(sdt, &self.player, &mut self.entities); } // phone188
         self.hoop171_pose(); // hoop171: basketball moves + arms on the ball (after every other player pose override)
         self.helis.player_pose47(&mut self.entities); // heli47: retail pilot enter / seated / exit clips
         self.combat.gun165_diag(&self.entities, sdt); // gun165 (#294): weapon vs final drawn hand, STILWATER_GUN165_LOG=1 only
@@ -1454,13 +1455,20 @@ impl Running {
         game_hud.shop = self.shops.view(&self.combat); // play2
         if game_hud.shop.is_none() && let Some(p) = self.door_prompt115.clone() { game_hud.shop = Some(crate::shops::ShopView { prompt: Some(if crate::input_device::glyph122_on() { p } else { crate::input_device::plain(&p) }), ..Default::default() }); } // door115: retail door prompt; cine122 #93: keep {Interact} -> key glyph like the purchase prompt
         if game_hud.shop.is_none() && self.player.active && !self.player.in_vehicle() && let Some(p) = self.combat.pickup_prompt125(self.player.position()) { game_hud.shop = Some(crate::shops::ShopView { prompt: Some(if crate::input_device::glyph122_on() { p } else { crate::input_device::plain(&p) }), ..Default::default() }); } // loot125 #133: 'Press E to pick up VICE 9.'
+        if game_hud.shop.is_none() && self.player.active && !self.player.in_vehicle() && crate::mission::actors::homie188::on() { // homie188: retail HUD_REVIVE_HOMIE_MESSAGE, party and street homies
+            let me = self.player.position();
+            let street = self.peds.homies30_prompt(Some(me)).map(|p| p.replace("Press E ", "Press {Interact} "));
+            if let Some(p) = self.mission.can_revive188(me).then(|| "Press {Interact} to revive your homie.".to_string()).or(street) {
+                game_hud.shop = Some(crate::shops::ShopView { prompt: Some(if crate::input_device::glyph122_on() { p } else { crate::input_device::plain(&p) }), ..Default::default() });
+            }
+        }
         self.hud.game = Some(game_hud);
         // play130 #153 STAM130: the SR1 sprint arc read HudState::sprint, which nothing set (stayed 1.0 = always full while the
         // player drained stamina). Now = the controller stamina (retail metered_sprint.xtbl Single Player: use 10 s, recharge 9 s
         // after a 2 s delay, pant at 0.25 - VERIFIED, already in stilwater-move sr1.rs). STILWATER_STAM130=0 = old.
         if self.sr2.is_none() && stam130_on() { self.hud.state.sprint = self.player.move_output().map_or(1.0, |o| o.stamina.clamp(0.0, 1.0)); }
         self.hud.followers = self.peds.homies30_hud(|id| { let hp = self.combat.target_hp_frac(id); if hp < 0.0 { 1.0 } else { hp } }); // homie30
-        for (id, head) in self.mission.followers110() { if self.hud.followers.len() < 3 { let hp = self.combat.target_hp_frac(id); self.hud.followers.push(sr_ui::FollowerSlot { head: head.to_owned(), health: if hp < 0.0 { 1.0 } else { hp }, down: None }); } } // follow110: mission party members get a HUD slot (retail max 3)
+        for (id, head) in self.mission.followers110() { if self.hud.followers.len() < 3 { let hp = self.combat.target_hp_frac(id); self.hud.followers.push(sr_ui::FollowerSlot { head: head.to_owned(), health: if hp < 0.0 { 1.0 } else { hp }, down: self.mission.down188(id) }); } } // follow110: mission party members get a HUD slot (retail max 3)
         // hud18: retail radar blips: store / crib icons once loaded, red dots for
         // enemies (mission attackers, peds fighting the player), blue for cops.
         if let Some(v) = self.radar_pois.poll() {
@@ -2261,6 +2269,7 @@ impl ApplicationHandler for App {
                     if !event.repeat {
                         match code {
                             // combat: number keys and R are weapon keys in walk mode
+                            KeyCode::KeyE if st.player.active && crate::phone188::try_answer() => {} // phone188: a ringing phone owns the button
                             KeyCode::KeyE if st.player.active && !st.player.in_vehicle() && { let p = st.player.position(); st.combat.pickup_take125(p) } => {} // loot125 #133: retail HUD_PICK_UP_MESSAGE action key takes the weapon on the ground
                             KeyCode::KeyE if st.player.active && !st.player.in_vehicle() && st.door_prompt115.is_some() && { let p = st.player.position(); st.doors.open115(p) } => { st.door_prompt115 = None; } // door115: action key opens the door
                             _ if st.player.active && !st.player.in_vehicle() && st.shops.key(code, &mut st.combat) => {} // play2: stores

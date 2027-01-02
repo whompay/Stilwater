@@ -397,7 +397,7 @@ pub(crate) fn build_mesh(inst: &Sr2Install, mname: &str, morph_w: &[(u32, f32)],
 
 /// wear51: the SR2 player body (CPU side, loader thread): cmBod_human + preset + retail default outfit.
 /// wear51: SR2 morph weights of the player (gender + preset + creator sliders). hairfit137: shared with head_skin2.
-fn morph_w_for(inst: &Sr2Install, p: &Preset, sliders: &[(String, f32)]) -> Vec<(u32, f32)> {
+pub(crate) fn morph_w_for(inst: &Sr2Install, p: &Preset, sliders: &[(String, f32)]) -> Vec<(u32, f32)> {
     use sr_formats::sr2_charmesh::sr2_name_crc;
     let g = if p.female { "female" } else { "male" };
     let mut morph_w: Vec<(u32, f32)> = vec![(sr2_name_crc(&format!("body gender {g}")), 1.0), (sr2_name_crc(&format!("face gender {g}")), 1.0)];
@@ -453,7 +453,7 @@ pub(crate) fn head_skin2(inst: &Sr2Install) -> Vec<(Vec3, Vec3)> {
 }
 
 /// hairfit137: two-sided ray / triangle (Moller-Trumbore), signed distance along `d`.
-fn ray_tri137(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
+pub(crate) fn ray_tri137(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
     let (e1, e2) = (t[1] - t[0], t[2] - t[0]);
     let p = d.cross(e2);
     let det = e1.dot(p);
@@ -652,7 +652,7 @@ fn build_player(hair_only: bool) -> Option<(crate::sr2_peds::CpuBody, sr_anim::R
         let wm = if !w.mesh.is_empty() {
             it.wears.iter().find(|m| m.mesh == w.mesh).or_else(|| pick_wear(it))
         } else if hair_only {
-            pick_wear(it)
+            if crate::sr2clothes188::hat() { it.wears.first() } else { pick_wear(it) } // sr2clothes188: first = the cut under a hat
         } else {
             pick_flags(it, &flags_of(&outfit, &items, &w.item))
         };

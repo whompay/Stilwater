@@ -1679,6 +1679,7 @@ fn load(dir: PathBuf) -> anyhow::Result<Loaded> {
     if crate::gang175::gangitem176_on() { for (k, f) in [("item:40oz", "dolt45.smesh_xbox2"), ("item:spliff", "p_spliff.smesh_xbox2")] { if packs.contains(f) { wanted.push((k.into(), f.into())); } else { log::warn!("gang176: no {f}"); } } }
     if crate::item168::drug178_on() { for (n, f) in crate::item168::MESHES { let f = format!("{f}.smesh_xbox2"); if packs.contains(&f) { wanted.push((format!("item178:{n}"), f)); } else { log::warn!("drug178: no mesh {f} for {n}"); } } } // ui178 DRUG178: the item in the hand
     if crate::race176::on() && packs.contains("racechekb.smesh_xbox2") { wanted.push(("item:race_barrel".into(), "racechekb.smesh_xbox2".into())); } // act176: items_3d.xtbl race_barrel
+    if crate::phone188::on() { let (k, f) = crate::phone188::PROP; if packs.contains(f) { wanted.push((k.into(), f.into())); } else { log::warn!("phone188: no {f}"); } }
     wanted.sort();
     wanted.dedup();
     for (key, file) in wanted {
@@ -1797,6 +1798,7 @@ fn load(dir: PathBuf) -> anyhow::Result<Loaded> {
             match assets.anim(&name) { Ok(a) => { anims.insert(crate::item168::anim_key(id), a); } Err(e) => log::info!("wheel168: clip {name} ({id}): {e}") }
         }
     }
+    if crate::phone188::on() { for name in crate::phone188::CLIPS { match assets.anim(name) { Ok(a) => { anims.insert(name.to_string(), a); } Err(e) => log::warn!("phone188: clip {name}: {e}") } } }
     if crate::item168::drug178_on() { // ui178 DRUG178: 'stand Vomit' / 'stand Cough'
         for k in crate::item168::SICK {
             let name = gml.state151("Default", k.0).unwrap_or_else(|| k.1.to_string());
@@ -2006,6 +2008,7 @@ pub struct Combat {
     /// radial's inner ring and used from there.
     pub items: Vec<ItemStack>,
     /// wheel168 (#307): retail item inventory (4 d-pad slots) + item radial + drug effects (STILWATER_ITEMWHEEL168).
+    phone188: crate::phone188::Body, // phone188
     pub inv168: crate::item168::Inv,
     /// ui178 DRUG178: the item drawn in the hand, player moving.
     prop178: Option<(String, Mat4)>,
@@ -2107,6 +2110,7 @@ impl Combat {
             wheel: WeaponWheel::default(), // wheel20
             items: Vec::new(), // hud32
             inv168: Default::default(), // wheel168
+            phone188: Default::default(), // phone188
             prop178: None, // ui178
             moving178: false,
             _textures: Vec::new(),
@@ -2690,6 +2694,12 @@ impl Combat {
             let dir = (s.to - s.from).normalize_or_zero();
             self.fx.muzzle_flash(s.from, dir);
             crate::sfx::weapon(if s.rifle { "AK47_FIRE_NPC" } else { "GLOCK_FIRE_NPC" }, s.from);
+            if let Some((at, n)) = crate::los188::bullet(player.physics(), s.from, s.to, !on_foot) { // los188: something solid is in the way
+                self.fx.impact(at, n, dir);
+                if (at - player.position()).length() < 25.0 { crate::sfx::impact(at, s.rifle); }
+                self.fx.tracer(s.from, at);
+                continue;
+            }
             let end = if s.hit && on_foot && !self.ctl.health.health.is_dead() && !crate::grab36::absorb(s.from, s.to) { // sr2grab36: the hostage takes shots from the front
                 if !std::env::var("STILWATER_GANG124_GOD").is_ok_and(|v| v.trim() == "1") { self.ctl.health.health.damage(crate::mission::actors::DAMAGE, DeathCause::Damage); } // gang124 QA only: player takes no street gang gunfire damage
                 self.fx.blood(s.to, dir);
@@ -2723,7 +2733,12 @@ impl Combat {
         for (s, tgt) in peds.take_homie_shots() {
             let dir = (s.to - s.from).normalize_or_zero();
             self.fx.muzzle_flash(s.from, dir);
-            crate::sfx::weapon("GLOCK_FIRE_NPC", s.from);
+            crate::sfx::weapon(if s.rifle { "AK47_FIRE_NPC" } else { "GLOCK_FIRE_NPC" }, s.from);
+            if let Some((at, n)) = crate::los188::bullet(player.physics(), s.from, s.to, false) { // los188
+                self.fx.impact(at, n, dir);
+                self.fx.tracer(s.from, at);
+                continue;
+            }
             let mut end = s.to + Vec3::new(-dir.z, 0.0, dir.x) * if s.ped & 1 == 0 { 0.9 } else { -0.9 } + dir * 8.0;
             if s.hit && let Some(t) = tgt && let Some(r) = self.receivers.get_mut(&t) && !r.health.is_dead() {
                 r.health.damage(crate::mission::actors::DAMAGE, DeathCause::Damage);
@@ -2732,7 +2747,7 @@ impl Combat {
                 end = s.to;
                 peds.hit(t, self.ped_hit(t, s.from, false, killed));
                 if killed {
-                    log::info!("homie30: homie {} killed ped {t}", s.ped);
+                    log::info!("homie30: ped {} killed ped {t}", s.ped);
                 }
             }
             self.fx.tracer(s.from, end);
@@ -3527,6 +3542,21 @@ impl Combat {
     /// Pick the weapon clip, override the body pose (ready / fire / reload),
     /// and place the weapon in the right hand.
     fn pose_body(&mut self, dt: f32, player: &Player, entities: &mut Entities) {
+        // emote188: a taunt / compliment owns the body (the gun is put away meanwhile); aiming, a shot, a reload or a punch ends it
+        if crate::pers159::emoting188() {
+            if self.ctl.aiming || self.ctl.action != ActionState::None || self.melee.active.is_some() {
+                crate::pers159::stop188();
+            } else {
+                self.play = None;
+                self.a33.last.clear();
+                self.a33.layer = 0.0;
+                self.a33.rclip = None;
+                self.a33.up = false;
+                self.relax_w151 = 0.0;
+                self.hide_weapon162();
+                return;
+            }
+        }
         if reload33() && self.ctl.inventory.selected.is_some() {
             return self.pose_body33(dt, player, entities);
         }
@@ -4044,6 +4074,11 @@ impl Combat {
         Some(r.health.is_dead())
     }
 
+    /// homie188: give NPC `target` hit points back (infinity = full, also from 0).
+    pub(crate) fn npc_heal188(&mut self, target: u64, hp: f32) {
+        if let Some(r) = self.receivers.get_mut(&target) { if hp.is_finite() { if !r.health.is_dead() { r.health.heal(hp); } } else { r.health.revive_full(); } }
+    }
+
     /// loot125 (#133): the pickup the player stands on that walking over did not take (another weapon in its slot) -> index.
     fn pickup_here125(&self, me: Vec3) -> Option<usize> {
         if !crate::mission::actors::drop125_on() { return None; }
@@ -4109,6 +4144,32 @@ impl Combat {
         // play2: models are by weapon name; `slot` indexes START_WEAPONS.
         let name = MODEL_WEAPONS.get(slot)?.0; // melee16
         self.models.get(name).map(|(m, muzzle)| (m, *muzzle))
+    }
+
+    /// phone188: the phone in the right hand and the answer / talk / hang-up clips on the upper body (after every other pose).
+    pub(crate) fn phone188_pose(&mut self, dt: f32, player: &Player, entities: &mut Entities) {
+        if !crate::phone188::on() { return; }
+        let free = player.active && player.grounded() && !player.in_vehicle() && !self.ctl.move_ready33() && self.ctl.action != ActionState::Reload
+            && self.melee.active.is_none() && !self.inv168.busy() && self.inv168.fit178().is_none() && !crate::pers159::emoting188();
+        let clip = crate::phone188::talk_clip(player.horizontal_speed(), player.crouched());
+        let anims = &self.anims;
+        let layers = self.phone188.step(dt.clamp(0.0, 0.1), crate::phone188::talking(), free, clip, entities.move_phase165(), |c| anims.get(c).map(|a| a.duration()));
+        if layers.is_empty() { return; }
+        let out = {
+            let (Some(body), Some(g)) = (entities.player_body(), entities.player_global()) else { return };
+            let rig = &body.ch.rig;
+            if g.len() != rig.bones.len() { return; }
+            if self.a33.mask.len() != rig.bones.len() { self.a33.mask = upper_mask33(rig); }
+            let mut g = g.to_vec();
+            for l in &layers { if let Some(a) = self.anims.get(l.clip) { g = layer_upper33(rig, &g, a, l.t, &self.a33.mask, l.w); } }
+            g
+        };
+        let model = entities.player_model();
+        entities.override_player_pose(&out, model);
+        self.hide_weapon162(); // GUESSED: the gun is put away during the call
+        if self.phone188.prop() && let Some(body) = entities.player_body() && let Some(t) = hand_transform(&body.ch, &out, model, Hand::Right) {
+            self.prop178 = Some((crate::phone188::PROP.0.to_owned(), Mat4::from_translation(entities.grip158(false)) * t));
+        }
     }
 
     /// bowl162: no weapon drawn in the hand while bowling (the ball is held there).

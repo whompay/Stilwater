@@ -339,7 +339,8 @@ impl Running {
                 if sr_ui::wheel32_on() { self.combat.wheel.stick(x, y) } else { self.combat.wheel.mouse(x * 25.0, y * 25.0) } // hud32: absolute stick (inner ring)
             }
         }
-        if m.interact || m.toggle_vehicle {
+        let call188 = (m.interact || m.toggle_vehicle) && crate::phone188::try_answer(); // phone188: Y answers a ringing phone, it does not get the player out of the car
+        if !call188 && (m.interact || m.toggle_vehicle) {
             // eng116 PADDOOR116: pad action (Y) opens the door the retail 'Press %s to open the door.' prompt is on,
             // like E (DOOR115); before shops / cars. DEFAULT OFF at the s116 wrap (not runtime-tested): STILWATER_PADDOOR116=1 opts in.
             let door116 = m.interact && ctx == Ctx::OnFoot && crate::doors::paddoor116_on() /* fix117 PADDOOR117: default ON */

@@ -1171,7 +1171,19 @@ impl Drive {
             };
             let (pos, rot) = (v.sim.position, v.sim.rotation);
             let car_m = Mat4::from_rotation_translation(rot, pos);
-            let fr = seq.step(dt);
+            let from188 = if crate::veh_enter::eject188_on() { seq.bail_at188() } else { None }; // eject188
+            let mut fr = seq.step(dt);
+            // eject188: the dive / fast step-out body is moved by the clip and the car's speed, not by the physics: stop it at walls.
+            if let Some(from) = from188.filter(|_| fr.world) {
+                let to = fr.body.w_axis.truncate();
+                let ph = player.physics();
+                let at = crate::veh_enter::sweep188(from, to, &|o, d, m| ph.raycast_walls152(o, d, m).map(|h| (h.distance, h.normal)));
+                if at != to {
+                    log::info!("eject188: wall stops the body leaving the car: {to:.2?} -> {at:.2?}");
+                    seq.push188(at - to);
+                    fr.body.w_axis = at.extend(1.0);
+                }
+            }
             let si = if seq.seat.side > 0.0 { 0 } else { 1 };
             let exit = seq.exit;
             let seq_phase143 = seq.phase; // bugs143

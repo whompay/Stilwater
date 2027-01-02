@@ -1041,6 +1041,7 @@ impl Shops {
     }
 
     fn txt(&self, key: &str, fallback: &str) -> String {
+        if let Some(t) = crate::sr2clothes188::text(key) { return t; } // sr2clothes188
         self.cat.strings.get(key).map(|s| s.replace("\\n", "\n")).unwrap_or_else(|| fallback.to_owned())
     }
 

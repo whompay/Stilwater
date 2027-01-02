@@ -282,6 +282,10 @@ impl Mission {
         self.script.is_some()
     }
 
+    /// homie188: seconds left to revive party member `id` (None = he stands).
+    pub(crate) fn down188(&self, id: u64) -> Option<f32> { self.actors.down188(id) }
+    pub(crate) fn can_revive188(&self, me: Vec3) -> bool { self.actors.can_revive188(me) }
+
     /// follow110 (user s110): mission party members (retail party_add) for the HUD follower slots next to the
     /// health cluster: (combat id, hud_sheet_11 portrait). Story faces VERIFIED cells (recruit_story_*); the
     /// name -> face match and the fallback face for others (rap artist, Stephan) are GUESSED.
@@ -450,10 +454,12 @@ impl Mission {
             // mission37: retail turn_invulnerable -> the hit lands (flinch) but never kills.
             // mission50: retail invulnerable = except to the player (vk08.lua:276) -> the player's hits kill (lc05).
             let killed = killed && (script::on50() || !self.actors.list.iter().find(|a| a.id == id).is_some_and(|a| self.script().is_some_and(|s| s.invuln37(&a.name))));
+            if killed && self.actors.knock188(id, ppos) { continue; } // homie188: a party member goes down first
             self.actors.on_hit(id, killed, ppos);
         }
         let shots = std::mem::take(&mut combat.shots);
         let e_pressed = self.pressed(keys, KeyCode::KeyE);
+        if e_pressed && player.active && !player.in_vehicle() { self.actors.revive188(ppos, combat); } // homie188
         let skip = self.pressed(keys, KeyCode::Space) || self.pressed(keys, KeyCode::Enter);
         let warp = self.pressed(keys, KeyCode::F9);
         self.prev_keys = keys.iter().copied().filter(|k| matches!(k, KeyCode::KeyE | KeyCode::Space | KeyCode::Enter | KeyCode::F9)).collect();
@@ -548,14 +554,15 @@ impl Mission {
             }
             script.tick(dt);
             if crate::mvoice119::on() { for (cue, who, ty) in script.take_voice_lines() {
-                if !crate::voice167::on() { crate::mvoice119::play(&cue, &who); continue; }
+                let (h188, ty) = crate::mvoice119::split188(&ty); // talk188: the script's handle
+                if !crate::voice167::on() { crate::mvoice119::play188(&cue, &who, h188); continue; }
                 // voice167 #304: tagged requests (cellphone ring / conversation, persona lines of a script character)
                 if ty == "persona167" {
                     match self.actors.list.iter().find(|a| a.name.eq_ignore_ascii_case(&who)) {
-                        Some(a) => { let g = (1.0 - ((a.pos - ppos).length() - 3.0).max(0.0) / 37.0).clamp(0.0, 1.0); crate::mvoice119::play_persona167("", &a.preset, a.id, &cue, g); }
-                        None => log::info!("voice167: persona line '{cue}' for {who}: no such mission character (player is silent in SR1)"),
+                        Some(a) => { let g = (1.0 - ((a.pos - ppos).length() - 3.0).max(0.0) / 37.0).clamp(0.0, 1.0); crate::mvoice119::play_persona188("", &a.preset, a.id, &cue, g, h188); }
+                        None => { log::info!("voice167: persona line '{cue}' for {who}: no such mission character (player is silent in SR1)"); crate::mvoice119::none188(h188); }
                     }
-                } else { crate::mvoice119::play_tagged167(&cue, &who, &ty); }
+                } else { crate::mvoice119::play_tagged167(&cue, &who, &crate::mvoice119::tag188((h188 > 0).then_some(h188), ty)); }
             } crate::mvoice119::frame(); } // play119 #65: mission dialogue
             if crate::persona128::on() && ((player.active && player.in_vehicle()) || crate::persona128::qa()) { /* play128 #60: party members riding with the player (in_car, or beside it while CAR128 seats them) */
                 let riders: Vec<String> = self.actors.list.iter().filter(|a| a.alive && a.follow && (a.in_car || (a.pos - ppos).length() < 6.0 || crate::persona128::qa())).map(|a| a.name.clone()).collect();

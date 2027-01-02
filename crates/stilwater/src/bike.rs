@@ -878,7 +878,7 @@ impl Bikes {
     pub(crate) fn foot_crash124(&mut self, global: Vec<Mat4>, model: Mat4, vel: Vec3, player: &mut Player) -> bool {
         if !crash53_on() || self.crash53.is_some() || self.riding.is_some() || global.is_empty() { return false; }
         let fwd = Vec3::new(vel.x, 0.0, vel.z).normalize_or(Vec3::Z);
-        self.crash53 = Some(Crash53 { phase: Crash53Phase::Start, t: 0.0, total: 0.0, vel, fwd, src: None, g124: Some(global), model, world: Vec::new(), from: Vec::new(), local_fwd: Vec3::Z, last_pel: None, pel_dt: 0.0, still: 0.0, focus: model.w_axis.truncate(), cam: None, look: None, yaw: 0.0, clip: String::new(), dur: 1.5 });
+        self.crash53 = Some(Crash53 { phase: Crash53Phase::Start, t: 0.0, total: 0.0, vel, fwd, src: None, g124: Some(global), model, world: Vec::new(), from: Vec::new(), local_fwd: Vec3::Z, last_pel: None, safe188: model.w_axis.truncate() + Vec3::Y * 0.9, held188: false, pel_dt: 0.0, still: 0.0, focus: model.w_axis.truncate(), cam: None, look: None, yaw: 0.0, clip: String::new(), dur: 1.5 });
         player.set_in_vehicle(true);
         player.set_vehicle_body(Some((idle_anim53(0.0), model)));
         log::info!("traffic124 CARHIT124: player knocked down, launch {vel:.2?} -> crash53 ragdoll + get-up");
@@ -930,7 +930,8 @@ impl Bikes {
             }
             Crash53Phase::Rag => {
                 match ragdolls.player_pose(dt) {
-                    Some(w) if w.len() > pi.max(hi) => {
+                    Some(mut w) if w.len() > pi.max(hi) => {
+                        if crate::veh_enter::eject188_on() { hold188(c, &mut w, pi, player.physics()); } // eject188
                         let pel = w[pi].w_axis.truncate();
                         if c.world.is_empty() {
                             c.local_fwd = w[pi].inverse().transform_vector3(c.fwd).normalize_or(Vec3::Z);
@@ -1007,6 +1008,7 @@ impl Bikes {
         let w = &c.world;
         let pel = w[pi];
         let p = pel.w_axis.truncate();
+        let p = if crate::veh_enter::eject188_on() { stand188(p, player.physics()) } else { p }; // eject188
         let head = w[hi].w_axis.truncate();
         let face_up = pel.transform_vector3(c.local_fwd).y >= 0.0;
         let along = Vec3::new(head.x - p.x, 0.0, head.z - p.z).normalize_or(c.fwd);
@@ -1089,6 +1091,11 @@ impl Bikes {
         let f = b.sim.forward();
         let right = Vec3::new(-f.z, 0.0, f.x) * -1.0; // bike44: this is the bike's LEFT (= +X bike space); instant jump-off lands left like SR2
         let side = leave_at.map_or(b.sim.position + right * 0.9, |p| Vec3::new(p.x, b.sim.position.y, p.z)) + Vec3::Y * 1.2;
+        // eject188: riding along a wall, the spot beside the bike can be behind it
+        let side = if crate::veh_enter::eject188_on() {
+            let ph = player.physics();
+            crate::veh_enter::sweep188(b.sim.position, side - Vec3::Y * 1.2, &|o, d, m| ph.raycast_walls152(o, d, m).map(|h| (h.distance, h.normal))) + Vec3::Y * 1.2
+        } else { side };
         let feet = player.physics().raycast_static(side, Vec3::NEG_Y, 4.0).map_or(b.sim.position, |g| g.point + Vec3::Y * 0.05);
         player.place(feet, (-f.x).atan2(-f.z));
         player.set_in_vehicle(false);
@@ -1529,7 +1536,7 @@ impl Bikes {
                 let vel53 = self.hit53.take().unwrap_or(f53 * s) + Vec3::Y * CRASH53_UP;
                 if crash53_on() && let Some(src) = self.player_local45.clone() {
                     log::info!("bike53: CRASH -> player thrown, launch {vel53:.2?} ({:.1} m/s)", vel53.length());
-                    self.crash53 = Some(Crash53 { phase: Crash53Phase::Start, t: 0.0, total: 0.0, vel: vel53, fwd: f53, src: Some(src.clone()), g124: None, model: src.1, world: Vec::new(), from: Vec::new(), local_fwd: Vec3::Z, last_pel: None, pel_dt: 0.0, still: 0.0, focus: src.1.w_axis.truncate(), cam: None, look: None, yaw: 0.0, clip: String::new(), dur: 1.5 });
+                    self.crash53 = Some(Crash53 { phase: Crash53Phase::Start, t: 0.0, total: 0.0, vel: vel53, fwd: f53, src: Some(src.clone()), g124: None, model: src.1, world: Vec::new(), from: Vec::new(), local_fwd: Vec3::Z, last_pel: None, safe188: src.1.w_axis.truncate() + Vec3::Y * 0.3, held188: false, pel_dt: 0.0, still: 0.0, focus: src.1.w_axis.truncate(), cam: None, look: None, yaw: 0.0, clip: String::new(), dur: 1.5 });
                 }
                 if let Some(d) = self.throw_dir.take() {
                     // bike44: hit by a car -> rider lands 1.8 m along the push, clear of the falling bike (GUESSED distance)
@@ -2106,6 +2113,9 @@ struct Crash53 {
     from: Vec<Mat4>,
     local_fwd: Vec3,
     last_pel: Option<Vec3>,
+    /// eject188: last pelvis spot with no wall between it and the start of the flight; a body behind a wall is held there
+    safe188: Vec3,
+    held188: bool,
     pel_dt: f32,
     still: f32,
     focus: Vec3,
@@ -2141,6 +2151,41 @@ impl Crash53 {
         };
         camera.look_at(focus);
     }
+}
+
+/// eject188: a wall of the static city between two points (floors and ramps do not count).
+fn wall188(physics: &PhysicsWorld, a: Vec3, b: Vec3) -> bool {
+    physics.raycast_static(a, b - a, (b - a).length()).is_some_and(|h| h.normal.y.abs() < 0.6)
+}
+
+/// eject188: the thrown body slipped through a wall -> it is shown (and gets up) at its last spot in front of the wall.
+fn hold188(c: &mut Crash53, w: &mut [Mat4], pi: usize, physics: &PhysicsWorld) {
+    let pel = w[pi].w_axis.truncate();
+    if !wall188(physics, c.safe188, pel) {
+        c.safe188 = pel;
+        c.held188 = false;
+        return;
+    }
+    let s = c.safe188;
+    let floor = physics.raycast_static(s + Vec3::Y * 0.3, Vec3::NEG_Y, 6.0).map_or(s.y, |h| h.point.y + 0.15);
+    let by = Vec3::new(s.x, pel.y.clamp(floor.min(s.y), s.y.max(floor)), s.z) - pel;
+    for m in w.iter_mut() { m.w_axis += by.extend(0.0); }
+    if !std::mem::replace(&mut c.held188, true) { log::info!("eject188: thrown body went through a wall at {pel:.2?} -> held at {s:.2?}"); }
+}
+
+/// eject188: the get-up spot: 0.4 m clear of walls (GUESSED; the walking capsule has a 0.3 m radius), never across one.
+fn stand188(p: Vec3, physics: &PhysicsWorld) -> Vec3 {
+    let mut at = p;
+    for k in 0..8 {
+        let a = k as f32 * std::f32::consts::FRAC_PI_4;
+        let o = at + Vec3::Y * 0.4;
+        let Some(h) = physics.raycast_static(o, Vec3::new(a.sin(), 0.0, a.cos()), 0.4) else { continue };
+        let n = h.normal.with_y(0.0).normalize_or_zero();
+        if h.normal.y.abs() >= 0.6 || n == Vec3::ZERO { continue; }
+        let gap = (o - h.point).dot(n);
+        at += n * (0.4 * gap.signum() - gap);
+    }
+    if wall188(physics, p + Vec3::Y * 0.4, at + Vec3::Y * 0.4) { p } else { at }
 }
 
 fn idle_anim53(t: f32) -> stilwater_move::Animation {

@@ -65,6 +65,44 @@ fn qa_speed_raw146() -> Option<f32> {
     std::env::var("STILWATER_CAR32_QA_SPEED").ok().and_then(|v| v.trim().parse().ok())
 }
 
+/// eject188: a player who leaves a vehicle at speed stays on his side of the walls. STILWATER_EJECT188=0 = old.
+/// Cause (from this code): the dive out of a fast car (F at >= 9 m/s) carried the body on by 0.4 s of the car's speed (12 m at
+/// 30 m/s) with no look at the city collision, then put the player on the ground wherever that ended.
+pub fn eject188_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("STILWATER_EJECT188").map_or(true, |v| v.trim() != "0"))
+}
+/// eject188: distance kept from a wall (m). GUESSED: a little over the walking capsule's 0.3 m radius.
+const WALL188: f32 = 0.35;
+/// eject188: heights over the feet that are checked (m). GUESSED: shin and chest, so a low kerb does not stop the body.
+const HEIGHTS188: [f32; 2] = [0.5, 1.1];
+
+/// eject188: move the feet from `from` to `to` without crossing a wall: in front of one the body keeps WALL188 and slides along it.
+/// `cast(origin, direction, length)` = nearest hit (distance, normal). Floors and ramps are not walls. The height stays that of `to`.
+pub fn sweep188(from: Vec3, to: Vec3, cast: &dyn Fn(Vec3, Vec3, f32) -> Option<(f32, Vec3)>) -> Vec3 {
+    // nearest wall on the way: (distance, point at foot height, flat normal towards the body)
+    let wall = |to: Vec3, extra: f32| -> Option<(f32, Vec3, Vec3)> {
+        let mv = to - from;
+        let len = mv.length();
+        if !len.is_finite() || len < 1e-4 { return None; }
+        let dir = mv / len;
+        HEIGHTS188.iter().filter_map(|h| {
+            let (d, n) = cast(from + Vec3::Y * *h, dir, len + extra)?;
+            let flat = n.with_y(0.0).normalize_or_zero();
+            if n.y.abs() >= 0.6 || flat == Vec3::ZERO { return None; }
+            Some((d, from + dir * d, if flat.dot(dir) > 0.0 { -flat } else { flat }))
+        }).min_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let mut at = to;
+    for _ in 0..3 { // wall, corner, check
+        let Some((_, p, n)) = wall(at, WALL188) else { return at };
+        let gap = (at - p).dot(n);
+        if gap >= WALL188 - 1e-3 { return at; }
+        at += n * (WALL188 - gap);
+    }
+    if wall(at, 0.0).is_some() { Vec3::new(from.x, to.y, from.z) } else { at }
+}
+
 /// car32: how the player leaves the car.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExitKind {
@@ -718,6 +756,24 @@ impl Seq {
         Some((p, f.x.atan2(f.z) + yaw - std::f32::consts::PI))
     }
 
+    /// eject188: where a moving exit's body (feet) is now, in the world; None = no such exit is carrying it.
+    pub(crate) fn bail_at188(&self) -> Option<Vec3> {
+        let (w, rot) = self.bail.filter(|_| self.phase == Phase::Bail)?;
+        if self.t <= 0.0 { return Some(w); } // the seat
+        let d = clip_len(&self.clip).unwrap_or(1.0);
+        let (me, _) = motion(&self.clip, self.t.min(d));
+        let (me_end, _) = motion(&self.clip, d);
+        let yk = if self.kind == ExitKind::Overturned { 1.0 } else { (self.seat.seat.y - self.seat.ground_y) / (-me_end.y).max(0.2) };
+        Some(w + rot * Vec3::new(me.x, me.y * yk, me.z))
+    }
+
+    /// eject188: a wall moved the body by `by`: the rest of the exit goes on from there, without the speed into the wall.
+    pub(crate) fn push188(&mut self, by: Vec3) {
+        if let Some((w, _)) = self.bail.as_mut() { *w += by; }
+        let n = by.with_y(0.0).normalize_or_zero();
+        self.bail_vel -= n * self.bail_vel.dot(n).min(0.0);
+    }
+
     /// Where the player ends up after the exit clip (car space feet, model yaw).
     pub fn exit_end(&self) -> (Vec3, f32) {
         let d = clip_len(&self.clip).unwrap_or(1.0);
@@ -1010,4 +1066,43 @@ pub(crate) fn bike_cam53(camera: &sr_render::FlyCamera, behind: f32, base_pitch:
     let out = (behind + st.off.0, (base_pitch + st.off.1).clamp(-80.0, 60.0));
     st.set = Some((out.0.rem_euclid(360.0), out.1));
     out
+}
+
+#[cfg(test)]
+mod tests188 {
+    use super::*;
+
+    /// Walls = planes (point, normal), hit from both sides.
+    fn cast(walls: &[(Vec3, Vec3)], o: Vec3, d: Vec3, max: f32) -> Option<(f32, Vec3)> {
+        walls.iter().filter_map(|(p, n)| {
+            let k = d.dot(*n);
+            if k.abs() < 1e-6 { return None; }
+            let t = (*p - o).dot(*n) / k;
+            (t >= 0.0 && t <= max).then_some((t, if k > 0.0 { -*n } else { *n }))
+        }).min_by(|a, b| a.0.total_cmp(&b.0))
+    }
+
+    #[test]
+    fn body_stays_in_front_of_walls() {
+        let w = [(Vec3::Z * 2.0, Vec3::NEG_Z)];
+        let c = |o: Vec3, d: Vec3, m: f32| cast(&w, o, d, m);
+        // head-on, far past the wall in one frame
+        let p = sweep188(Vec3::ZERO, Vec3::Z * 12.0, &c);
+        assert!((p.z - (2.0 - WALL188)).abs() < 1e-3, "{p}");
+        // at an angle: stopped by the wall, still slides along it
+        let p = sweep188(Vec3::ZERO, Vec3::new(3.0, 0.0, 3.0), &c);
+        assert!((p.z - (2.0 - WALL188)).abs() < 1e-3 && (p.x - 3.0).abs() < 1e-3, "{p}");
+        // short of the wall, and away from it: untouched
+        for to in [Vec3::Z, Vec3::new(4.0, -0.3, -9.0)] { assert_eq!(sweep188(Vec3::ZERO, to, &c), to); }
+    }
+
+    #[test]
+    fn corner_holds_and_floor_is_no_wall() {
+        let w = [(Vec3::Z * 2.0, Vec3::NEG_Z), (Vec3::X * 2.0, Vec3::NEG_X)];
+        let p = sweep188(Vec3::ZERO, Vec3::new(9.0, 0.0, 10.0), &|o, d, m| cast(&w, o, d, m));
+        assert!(p.x < 2.0 && p.z < 2.0, "{p}");
+        let floor = [(Vec3::ZERO, Vec3::Y)];
+        let to = Vec3::new(1.0, -2.0, 0.0);
+        assert_eq!(sweep188(Vec3::ZERO, to, &|o, d, m| cast(&floor, o, d, m)), to);
+    }
 }

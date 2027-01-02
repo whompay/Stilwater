@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 pub(crate) mod car128; /* follow129: pub(crate) for SEATS129 */ // follow128 CAR128 (#62): party members get in / ride visible / get out of the player's car
+pub(crate) mod homie188; // homie188: the party can be shot, goes down, is revived, fights back
 pub(crate) use car128::{In128, car128_on};
 
 /// Sight / hearing / engagement distances (metres).
@@ -166,6 +167,8 @@ pub struct Actor {
     pub b175: crate::gang175::Brain175, // gang175 GANGMIS175
     /// DEATHRAG123 (#113): death ragdoll state.
     pub rag123: crate::mission::gunai123::Rag123,
+    /// homie188: downed / target state.
+    pub h188: homie188::Mind,
 }
 
 /// Inventory slot of the weapon model mission NPCs hold (the pistol, GUESSED:
@@ -342,6 +345,7 @@ impl Actors {
             g123: Default::default(), // gunai123
             b175: Default::default(), // gang175
             rag123: Default::default(), // deathrag123
+            h188: Default::default(), // homie188
         });
     }
 
@@ -467,6 +471,7 @@ impl Actors {
             a.dead_t = 0.0;
             a.rag123.hit_dir = Vec3::new(a.pos.x - from.x, 0.0, a.pos.z - from.z).normalize_or_zero(); // deathrag123
             a.goal = None;
+            if crate::corpse188::on() { a.kd_pending114 = false; a.kd114 = 0.0; a.getup114 = false; a.kd_clip114 = None; self.fall126.remove(&id); }
             let to = from - a.pos;
             if to.x.abs() + to.z.abs() > 1e-3 {
                 a.yaw = to.x.atan2(to.z);
@@ -558,7 +563,8 @@ impl Actors {
         if crate::ped_audio::comp168_on() { // fix168b COMP168: companions say the missions' override lines (congratulate / alert)
             let host: Vec<(u64, Vec3, bool)> = self.list.iter().filter(|a| !(a.follow || a.friendly36 || a.ally124) && (a.aware || a.attack_on_sight)).map(|a| (a.id, a.pos, a.alive)).collect();
             crate::ped_audio::hostiles168(&host); // mission + police Actors both report their hostiles' deaths
-            let comps: Vec<(u64, String, String, Vec3, bool, bool)> = self.list.iter().filter(|a| (a.follow || a.friendly36 || a.ally124) && a.alive).map(|a| (a.id, a.name.clone(), a.preset.clone(), if a.in_car { ppos } else { a.pos }, a.g123.engaged && !a.in_car, false)).collect();
+            let comps: Vec<(u64, String, String, Vec3, bool, bool)> = self.list.iter().filter(|a| (a.follow || a.friendly36 || a.ally124) && a.alive).map(|a| (a.id, a.name.clone(), a.preset.clone(), if a.in_car { ppos } else { a.pos }, a.g123.engaged && !a.in_car, a.h188.hurt)).collect();
+            for a in self.list.iter_mut() { a.h188.hurt = false; }
             if !comps.is_empty() { crate::ped_audio::companions168(dt, ppos, player_fired, !self.hold, &comps); }
         }
         for (w, p, seed) in std::mem::take(&mut self.drops125) { combat.drop_weapon125(&w, p, seed); } // loot125 (#133)
@@ -566,7 +572,11 @@ impl Actors {
         if crate::combat::prone138_on() && let Ok(mut d) = crate::combat::DOWNED138.lock() { d.retain(|id| !self.list.iter().any(|a| a.id == *id)); d.extend(self.list.iter().filter(|a| a.alive && (a.kd_pending114 || a.kd114 > 0.0 || a.getup114 || self.fall126.contains_key(&a.id))).map(|a| a.id)); } // play138 PRONE138 (#183): this instance's ids only (mission + police Actors both publish)
         let walking = player.active && !player.in_vehicle();
         let target_ok = player.active && !combat.ctl.health.health.is_dead() && !self.hold; // play16: hold
-        let pchest = ppos + Vec3::Y * 1.3;
+        crate::los188::set_crouched(player.crouched()); // los188
+        self.tick188(dt, combat); // homie188
+        let party188 = self.party188();
+        let mut marks188: std::collections::HashSet<u64> = Default::default();
+        let pchest = ppos + Vec3::Y * if crate::los188::on() { crate::los188::heights(player.crouched() && !player.in_vehicle())[0] } else { 1.3 };
         for (id, killed, from) in crate::grab36::take_actor_hits113(|id| self.list.iter().any(|a| a.id == id)) { self.on_hit(id, killed, from); } // grab113: thrown / executed / shot as a shield
         for id in crate::grab36::take_actor_kd114(|id| self.list.iter().any(|a| a.id == id && a.alive)) { // kd114: thrown -> knockdown + get-up
             if let Some(a) = self.list.iter_mut().find(|a| a.id == id) { a.kd_pending114 = !self.fight.getup114.is_empty(); a.act = None; a.combo = None; }
@@ -625,10 +635,10 @@ impl Actors {
                 continue;
             }
             if crate::grab36::held_id() == Some(a.id) { a.speed = 0.0; a.goal = None; a.act = None; a.combo = None; continue; } // grab113: held as a human shield (grab36 places + poses it)
-            if a.kd_pending114 || a.kd114 > 0.0 || a.getup114 || self.fall126.contains_key(&a.id) { // kd114: lying (+ mission126 fall126 falling) after a throw, then the retail get-up; no AI meanwhile
+            if a.kd_pending114 || a.kd114 > 0.0 || a.getup114 || self.fall126.contains_key(&a.id) || a.h188.down.is_some() /* homie188: lies until revived */ { // kd114: lying (+ mission126 fall126 falling) after a throw, then the retail get-up; no AI meanwhile
                 a.speed = 0.0;
                 a.goal = None;
-                if a.kd114 > 0.0 {
+                if a.h188.down.is_some() && a.kd114 > 0.0 { a.kd114 = a.kd114.max(0.5); } else if a.kd114 > 0.0 {
                     a.kd114 -= dt.max(0.0);
                     if a.kd114 <= 0.0 && let Some(g) = a.kd_clip114.clone() {
                         a.act = Some(Act { anim: g, t: 0.08, strike: None, hit: false }); // t 0.08 = full weight at once (lying frame)
@@ -674,7 +684,9 @@ impl Actors {
             let to_p = Vec3::new(ppos.x - a.pos.x, 0.0, ppos.z - a.pos.z);
             let dist = (ppos - a.pos).length();
             let chest = a.pos + Vec3::Y * 1.4;
+            let aim188 = || if crate::los188::on() { crate::los188::aim(phys, chest, ppos, player.crouched(), player.in_vehicle()) } else { None }; // los188
             let los = || {
+                if crate::los188::on() { return aim188().is_some(); }
                 let d = pchest - chest;
                 let len = d.length();
                 len > 0.1 && (if crate::police::on33() { phys.raycast_static(chest, d, len) } else { phys.raycast(chest, d, len) }).is_none_or(|h| h.distance >= len - 0.6) // police33: only the static city blocks NPC sight (corpse ragdolls, soft props, cars stopped behind the cops did)
@@ -789,8 +801,10 @@ impl Actors {
                 // gang124 ALLY124 (#113 c): a party member near the player shoots the player's attackers
                 a.g123.engaged = false;
                 let mut mf137: Option<(u64, Vec3, Vec3)> = None; // play137 MOVEFIRE137 (#189): (target, its feet, follower feet before the step)
-                if ally124 && flat < 12.0 && !self.civ154.contains(&a.id) /* vk154 */ && let Some((tid, tp)) = foe124(phys, &foes124, a.pos) {
-                    if movefire137_on() { mf137 = Some((tid, tp, a.pos)); } else {
+                if ally124 && flat < if homie188::on() { homie188::FIGHT_R } else { 12.0 } && !self.civ154.contains(&a.id) /* vk154 */ && let Some((tid, tp)) = foe124(phys, &foes124, a.pos) {
+                    // homie188: the player is close and not running off -> stand and fight instead of trailing him
+                    let stand188 = homie188::on() && flat < 12.0 && player.horizontal_speed() < 3.0;
+                    if movefire137_on() && !stand188 { mf137 = Some((tid, tp, a.pos)); } else {
                     ally_fire124(a, tid, tp, gun_muzzle, gun_clips.for178(k178), r1, r2, dt, &mut ally_shots124);
                     continue;
                     }
@@ -937,6 +951,15 @@ impl Actors {
                     } else if tgt.is_none() && self.seek126.remove(&a.id) { a.goal = None; }
                 }
             }
+            // homie188: this gunman's target: the player or a party member he can see (everything below is about `ppos` / `dist`)
+            let mark188 = if gun123 && a.aware && target_ok && a.group != "police" && !a.ally124 && !a.friendly36 && !party188.is_empty() {
+                a.h188.target(&party188, a.pos, dist, || los(), |p| crate::los188::clear(phys, chest, p + Vec3::Y * 1.3), (r1 * 7919.0 + r2 * 31.7).fract(), dt)
+            } else { None };
+            let player188 = ppos;
+            let ppos = mark188.map_or(ppos, |m| m.1);
+            let to_p = Vec3::new(ppos.x - a.pos.x, 0.0, ppos.z - a.pos.z);
+            let dist = (ppos - a.pos).length();
+            let los = || match mark188 { Some((_, p)) => crate::los188::clear(phys, chest, p + Vec3::Y * 1.3), None => los() };
             let mut want = Vec3::ZERO;
             let mut speed = 0.0;
             a.g123.engaged = false; // gunai123
@@ -1062,7 +1085,15 @@ impl Actors {
                     let fast175 = gun123 && a.group != "police" && crate::gang175::gangmis175_on(); // gang175: retail beretta 500-750 ms
                     a.cooldown = if fast175 { 0.5 + 0.25 * r1 } else { 0.8 + 0.8 * r1 };
                     if let Some(x) = &arm178 { a.cooldown = arm_next178(&mut self.burst178, a.id, x, r1); }
-                    if los() && !crate::grab36::hold_fire(&a.group, chest, pchest) { // sr2grab37: cops hold fire at a civilian human shield at low notoriety
+                    if let Some((tid, tp)) = mark188 { // homie188
+                        if los() {
+                            let muzzle = a.gun.zip(gun_muzzle).map(|(g, m)| g.transform_point3(m)).unwrap_or(chest + Vec3::new(a.yaw.sin(), 0.0, a.yaw.cos()) * 0.45);
+                            ally_shots124.push((a.id, muzzle, tp + Vec3::Y * 1.2, r2 < homie188::chance_on_party(dist), tid));
+                            npc_shooters125.insert(a.id);
+                            marks188.insert(a.id);
+                            crate::mission::gunai123::fired(&mut a.g123, gun_clips.for178(k178), r2);
+                        }
+                    } else if los() && !crate::grab36::hold_fire(&a.group, chest, pchest) { // sr2grab37: cops hold fire at a civilian human shield at low notoriety
                         let chance = if nf178.perfect { 1.0 } /* mis178 set_perfect_aim */ else { (0.4 - dist * 0.01).clamp(0.1, 0.35) * if fast175 { 0.6 } else { 1.0 } }; // gang175
                         let car37 = !walking && player.active && player.in_vehicle() && crate::police::carfire37_on(); // police37
                         let hit = if car37 { r2 < crate::police::car_hit_chance37(dist) } else if a.group == "police" && crate::police::footaim38_on() { walking && crate::police::foot_hit38(&a.name, dist, speed, r2, (r1 * 7919.0 + r2 * 104.7).fract()) } else { walking && r2 < chance }; // police37: shots hit the player's car; police38: retail spread cone for cops
@@ -1071,7 +1102,7 @@ impl Actors {
                             .zip(gun_muzzle)
                             .map(|(g, m)| g.transform_point3(m))
                             .unwrap_or(chest + Vec3::new(a.yaw.sin(), 0.0, a.yaw.cos()) * 0.45);
-                        shots.push((muzzle, if car37 { ppos + Vec3::Y * 0.4 } else { pchest }, hit, a.id)); // police37: aim at the car body
+                        shots.push((muzzle, if car37 { player188 + Vec3::Y * 0.4 } else { aim188().unwrap_or(pchest) }, hit, a.id)); // police37: aim at the car body
                         if gun123 { crate::mission::gunai123::fired(&mut a.g123, gun_clips.for178(k178), r2); } // gunai123: retail fire clip / reload
                     }
                 }
@@ -1195,6 +1226,16 @@ impl Actors {
             let dir = (to - from).normalize_or_zero();
             combat.fx.muzzle_flash(from, dir);
             if crate::mission::gunai123::npcsnd124_on() { crate::sfx::weapon(arm178.as_ref().map_or("GLOCK_FIRE_NPC", |x| x.sound.as_str()), from); } // gang124 NPCSND124 (#58): NPC shots were silent
+            if let Some((at, n)) = crate::los188::bullet(phys, from, to, player.in_vehicle()) { // los188: something solid is in the way
+                combat.fx.impact(at, n, dir);
+                combat.fx.tracer(from, at);
+                continue;
+            }
+            if hit && crate::los188::qa() { // los188 QA: independent look at every hit
+                let d = to - from;
+                let wall = phys.raycast_static(from, dir, (d.length() - 0.1).max(0.1)).map(|h| h.distance);
+                log::info!("los188 qa: hit from {:.1} m, wall between {wall:?}", d.length());
+            }
             if hit && player.active && player.in_vehicle() && crate::police::carfire37_on() {
                 // police37: the bullet hits the car (vehicle damage via drive.apply_damage), not the driver
                 self.hits += 1;
@@ -1221,7 +1262,7 @@ impl Actors {
         // back next frame through combat.extra_hits like the player's own hits, so retail invulnerable NPCs stay alive)
         for (sid, from, to, hit, tid) in ally_shots124 {
             let arm178 = self.arm178.get(&sid).cloned(); // mis178 NPCGUN178
-            if let Some(x) = &arm178 { let c = arm_next178(&mut self.burst178, sid, x, 0.5); if let Some(a) = self.list.iter_mut().find(|a| a.id == sid) { a.cooldown = c; } }
+            if !marks188.contains(&sid) && let Some(x) = &arm178 { let c = arm_next178(&mut self.burst178, sid, x, 0.5); if let Some(a) = self.list.iter_mut().find(|a| a.id == sid) { a.cooldown = c; } }
             if let Some(x) = arm178.as_ref().filter(|x| x.rocket) && combat.npc_rocket178(&x.name, from, to) {
                 crate::sfx::weapon(&x.sound, from);
                 combat.fx.muzzle_flash(from, (to - from).normalize_or_zero());
@@ -1231,8 +1272,16 @@ impl Actors {
             let dir = (to - from).normalize_or_zero();
             combat.fx.muzzle_flash(from, dir);
             if crate::mission::gunai123::npcsnd124_on() { crate::sfx::weapon(arm178.as_ref().map_or("GLOCK_FIRE_NPC", |x| x.sound.as_str()), from); }
+            if tid != 0 && let Some((at, n)) = crate::los188::bullet(phys, from, to, false) { // los188
+                combat.fx.impact(at, n, dir);
+                combat.fx.tracer(from, at);
+                continue;
+            }
             let mut end = to + Vec3::new(-dir.z, 0.0, dir.x) * (0.5 + self.rand()) + dir * 6.0;
-            if hit && let Some(killed) = combat.npc_shot124(tid, DAMAGE * arm178.as_ref().map_or(1.0, |x| x.dmg_npc)) {
+            let party = marks188.contains(&sid); // homie188
+            if hit && let Some(killed) = combat.npc_shot124(tid, DAMAGE * arm178.as_ref().map_or(1.0, |x| x.dmg_npc) * if party { homie188::TAKE } else { 1.0 }) {
+                if party { self.hurt188(tid); log::info!("homie188: gunman {sid} hits party member {tid}"); }
+                let killed = killed && !self.knock188(tid, from); // homie188: down, not dead
                 combat.fx.blood(to, dir);
                 end = to;
                 if killed || !npc_shooters125.contains(&sid) { combat.extra_hits.push((tid, killed)); } // loot125: an NPC-vs-NPC wound does not turn the target on the player
@@ -1258,12 +1307,13 @@ impl Actors {
                 a.gun = None;
                 continue;
             }
-            if a.alive && let Some((p, y, g)) = crate::grab36::victim_pose(a.id, ppos, player.facing(), &c.ch.rig, None) { a.pos = p; a.yaw = y; if kd114_on() { a.hs114 = body114(&c.ch.rig, &g).map(|(pel, head, fy)| (w114(a.yaw, a.pos, pel), w114(a.yaw, Vec3::ZERO, head - pel), fy)); } a.palette = c.ch.palette_from_global(&g); a.gun = None; continue; } // grab113: human shield slot + SR2 HS clip
+            if a.alive && let Some((p, y, g)) = crate::grab36::victim_pose(a.id, ppos, player.facing(), &c.ch.rig, None) { a.pos = p; a.yaw = y; if kd114_on() { a.hs114 = body114(&c.ch.rig, &g).map(|(pel, head, fy)| (w114(a.yaw, a.pos, pel), w114(a.yaw, Vec3::ZERO, head - pel), fy)); } crate::corpse188::note(&mut a.rag123, &g, a.yaw, a.pos); a.palette = c.ch.palette_from_global(&g); a.gun = None; continue; } // grab113: human shield slot + SR2 HS clip
             if a.alive && a.rag123.live && carhit139_on() && a.rag123.global.len() == c.ch.rig.bones.len() { a.palette = c.ch.palette_from_global(&a.rag123.global); a.gun = None; continue; } // car139 CARHIT139: live knock ragdoll
             if a.alive && let Some(t0) = self.fall126.get(&a.id).copied() { // mission126 #137 WHIPKD126: fall clip, then lie + get up (kd114)
                 let Some(fc) = &self.fight.fall126 else { self.fall126.remove(&a.id); continue };
                 let (t, d) = (t0 + dt.max(0.0), fc.duration().max(0.05));
                 let g = fc.sample(&c.ch.rig, t.min(d));
+                crate::corpse188::note(&mut a.rag123, &g, a.yaw, a.pos);
                 a.palette = c.ch.palette_from_global(&g);
                 a.gun = None;
                 if t >= d {
@@ -1299,13 +1349,21 @@ impl Actors {
                     log::info!("kd114: {} thrown, no landing pose / get-up clip -> stands (old)", a.name);
                 }
             }
+            if a.alive && a.h188.down.is_some() && a.kd114 <= 0.0 && let Some(d) = &self.death { // homie188: no landing pose -> lies like a dead man
+                a.palette = c.ch.palette_from_global(&d.sample(&c.ch.rig, d.duration()));
+                a.gun = None;
+                continue;
+            }
             if a.alive && a.kd114 > 0.0 && let Some(g) = &a.kd_clip114 { // kd114: lying = the get-up clip's first frame
-                a.palette = c.ch.palette_from_global(&g.sample(&c.ch.rig, 0.0));
+                let g = g.sample(&c.ch.rig, 0.0);
+                crate::corpse188::note(&mut a.rag123, &g, a.yaw, a.pos);
+                a.palette = c.ch.palette_from_global(&g);
                 a.gun = None;
                 continue;
             }
             if !a.alive {
                 a.gun = None; // dropped
+                crate::corpse188::hold(&mut a.rag123, a.in_car);
                 if !a.rag123.global.is_empty() && a.rag123.global.len() == c.ch.rig.bones.len() { a.palette = c.ch.palette_from_global(&a.rag123.global); continue; } // deathrag123
                 if let Some(d) = &self.death {
                     a.palette = c.ch.palette_from_global(&d.sample(&c.ch.rig, a.dead_t.min(d.duration())));
@@ -1481,7 +1539,7 @@ impl Actors {
                         let d = throw.with_y(0.0).normalize_or_zero();
                         let half = (6.0 + sp).clamp(8.0, 26.0);
                         let centre = base + d * (half - 6.0);
-                        if ragdolls.extra_start92(a.id, rig, phys, model, &r.last_global, throw, 0.55, centre, half, 3) {
+                        if ragdolls.extra_start92(a.id, rig, phys, model, &r.last_global, throw, 0.55, centre, half, crate::corpse188::slots()) {
                             r.tried = true; r.live = true; r.model = model; r.global = r.last_global.clone(); r.t = 0.0; r.still = 0.0; r.last_pel = None;
                             log::info!("carhit139: {} ragdoll start {:.1?}", a.name, throw);
                         } else { log::info!("carhit139: {} no ragdoll slot -> fall clip", a.name); }
@@ -1506,6 +1564,7 @@ impl Actors {
                                 ragdolls.extra_stop(a.id);
                                 let (g, m, t) = (std::mem::take(&mut r.global), r.model, r.t);
                                 a.rag123 = Default::default();
+                                if crate::corpse188::on() { a.rag123.last_global.clone_from(&g); a.rag123.last_model = m; }
                                 if let Some(gy) = phys.raycast_static(pel + Vec3::Y * 0.5, Vec3::NEG_Y, 3.0).map(|h| h.point.y) { a.pos.y = gy; }
                                 if wallout148_on() { a.pos = wall_push148(phys, a.pos, &a.name); } // look148 WALLOUT148 (#244)
                                 if let Some((pl, hd, fy)) = body114(rig, &g) { a.hs114 = Some((m.transform_point3(pl), m.transform_vector3(hd - pl), fy)); a.kd_pending114 = true; }
@@ -1513,18 +1572,18 @@ impl Actors {
                                 log::info!("carhit139: {} ragdoll at rest after {t:.1} s at ({:.1},{:.1},{:.1}) -> get-up", a.name, a.pos.x, a.pos.y, a.pos.z);
                             }
                         }
-                        _ => { ragdolls.extra_stop(a.id); a.rag123 = Default::default(); log::info!("carhit139: {} ragdoll dropped -> fall clip", a.name); }
+                        _ => { ragdolls.extra_stop(a.id); crate::corpse188::reset(&mut a.rag123); log::info!("carhit139: {} ragdoll dropped -> fall clip", a.name); }
                     }
                     continue;
                 }
             }
-            if a.alive { if a.rag123.tried { a.rag123 = Default::default(); } continue; }
+            if a.alive { if a.rag123.tried { crate::corpse188::reset(&mut a.rag123); } continue; }
             let Some(c) = self.chars.get(&key(&a.preset)) else { continue };
             let rig = &c.ch.rig;
             let r = &mut a.rag123;
             if !r.tried {
                 r.tried = true;
-                if r.last_global.len() != rig.bones.len() || a.dead_t > 0.3 || a.in_car { continue; }
+                if r.last_global.len() != rig.bones.len() || a.dead_t > 0.3 || a.in_car { if crate::corpse188::on() { r.global.clear(); } continue; }
                 let kill140 = KILL140.lock().ok().and_then(|mut q| q.iter().position(|e| e.0 == a.id).map(|i| q.remove(i)));
                 if let Some((_, throw, at)) = kill140 { /* car140 CARHIT140 (#201a): run over -> car-hit ragdoll at the pushed-out spot (was: bullet-kind death ragdoll at chest height from the pose inside the car box -> body under / behind the car) */
                     let mut model = r.last_model;
@@ -1535,7 +1594,7 @@ impl Actors {
                     let sp = throw.with_y(0.0).length();
                     let d = throw.with_y(0.0).normalize_or_zero();
                     let half = (6.0 + sp).clamp(8.0, 26.0);
-                    if ragdolls.extra_start92(a.id, rig, phys, model, &r.last_global, throw, 0.55, base + d * (half - 6.0), half, 3) {
+                    if ragdolls.extra_start92(a.id, rig, phys, model, &r.last_global, throw, 0.55, base + d * (half - 6.0), half, crate::corpse188::slots()) {
                         r.live = true; r.model = model; r.global = r.last_global.clone();
                         log::info!("carhit140: {} run over -> car-hit death ragdoll {:.1?}", a.name, throw);
                         continue;
@@ -1568,6 +1627,10 @@ impl Actors {
                     log::info!("deathrag123: {} killed -> ragdoll (push {:.1?}, start lifted {:.2} m)", a.name, imp, model.w_axis.y - r.last_model.w_axis.y);
                 } else {
                     log::info!("deathrag123: {} killed -> no ragdoll slot / rig, death clip", a.name);
+                    if crate::corpse188::on() {
+                        if crate::corpse188::upright(rig, &r.last_global) { r.global.clear(); a.yaw = crate::corpse188::fall_yaw(phys, a.pos, a.yaw); } // not backwards into a wall
+                        else { r.global = r.last_global.clone(); r.model = r.last_model; log::info!("corpse188: {} killed while down -> stays as he lies", a.name); }
+                    }
                 }
                 continue;
             }
@@ -1583,7 +1646,7 @@ impl Actors {
                     let half = (6.0 + v.length()).clamp(8.0, 26.0);
                     let d = throw.with_y(0.0).normalize_or_zero();
                     let (m0, g0) = (r.model, r.global.clone());
-                    if ragdolls.extra_start92(a.id, rig, phys, m0, &g0, throw, 0.55, base + d * (half - 6.0), half, 3) {
+                    if ragdolls.extra_start92(a.id, rig, phys, m0, &g0, throw, 0.55, base + d * (half - 6.0), half, crate::corpse188::slots()) {
                         r.live = true; r.t = 0.0; r.still = 0.0; r.last_pel = None; r.anchor131 = None;
                         ragdolls.note_corpse141(&a.name, pel, v);
                     }
@@ -1611,7 +1674,8 @@ impl Actors {
                         log::info!("deathrag123: {} ragdoll at rest after {:.1} s{} pelvis ({:.1},{:.1},{:.1})", a.name, r.t, if jit131 && !(r.t >= 1.4 && r.still >= 0.35) { " (phys131 jit131: pelvis still, bodies moving)" } else { "" }, pel.x, pel.y, pel.z);
                     }
                 }
-                other => { log::info!("deathrag123: {} ragdoll dropped after {:.2} s (pose {:?} bones, pelvis idx {pi})", a.name, r.t, other.map(|w| w.len())); r.live = false; ragdolls.extra_stop(a.id); }
+                other => { log::info!("deathrag123: {} ragdoll dropped after {:.2} s (pose {:?} bones, pelvis idx {pi})", a.name, r.t, other.map(|w| w.len())); r.live = false; ragdolls.extra_stop(a.id);
+                    if crate::corpse188::on() && crate::corpse188::upright(rig, &r.global) { r.global.clear(); a.dead_t = 0.0; } } // not frozen on his feet: death clip
             }
         }
     }
@@ -2010,10 +2074,11 @@ fn arm_next178(bursts: &mut HashMap<u64, u32>, id: u64, arm: &crate::mission::np
 }
 /// ALLY124: nearest attacker of the player within ALLY_RANGE124 in clear line (static city) from `pos` -> (id, feet).
 fn foe124(phys: &sr_physics::PhysicsWorld, foes: &[(u64, Vec3)], pos: Vec3) -> Option<(u64, Vec3)> {
-    let mut c: Vec<(f32, u64, Vec3)> = foes.iter().map(|(id, p)| ((*p - pos).length(), *id, *p)).filter(|x| x.0 < crate::mission::gunai123::ALLY_RANGE124).collect();
+    let mut c: Vec<(f32, u64, Vec3)> = foes.iter().map(|(id, p)| ((*p - pos).length(), *id, *p)).filter(|x| x.0 < homie188::range()).collect();
     c.sort_by(|a, b| a.0.total_cmp(&b.0));
     c.into_iter().take(3).find(|(_, _, p)| {
         let (o, e) = (pos + Vec3::Y * 1.4, *p + Vec3::Y * 1.3);
+        if crate::los188::on() { return crate::los188::clear(phys, o, e); }
         let d = e - o;
         let l = d.length();
         l > 0.1 && phys.raycast_static(o, d / l, l).is_none_or(|h| h.distance >= l - 0.6)
@@ -2030,10 +2095,10 @@ fn ally_fire124(a: &mut Actor, tid: u64, tp: Vec3, gun_muzzle: Option<Vec3>, cli
     crate::mission::gunai123::qa_note_ally124(a.pos, tp); // QA camera only
     a.cooldown -= dt;
     if a.cooldown <= 0.0 && a.g123.can_fire(a.act.is_some()) {
-        a.cooldown = 0.9 + 0.8 * r1;
+        a.cooldown = homie188::gap(r1);
         let chest = a.pos + Vec3::Y * 1.4;
         let muzzle = a.gun.zip(gun_muzzle).map(|(g, m)| g.transform_point3(m)).unwrap_or(chest + Vec3::new(a.yaw.sin(), 0.0, a.yaw.cos()) * 0.45);
-        let hit = r2 < crate::mission::gunai123::ally_hit_chance124(to.length());
+        let hit = r2 < homie188::chance(to.length());
         out.push((a.id, muzzle, tp + Vec3::Y * 1.2, hit, tid));
         crate::mission::gunai123::fired(&mut a.g123, clips, r2);
         if log115(a.id ^ 0xA11E, dt) { /* coord125: was 1.0 = logged every frame */ log::info!("ally124: {} fires at actor {tid} ({:.1} m)", a.name, to.length()); }
@@ -2874,7 +2939,7 @@ mod follow115_tests {
         let mut a = Actor { name: "t".into(), preset: String::new(), group: String::new(), id: ID, pos: Vec3::new(-5.0, 0.0, 0.0), yaw: 0.0, home: Vec3::ZERO, leash: None,
             attack_on_sight: false, alive: true, dead_t: 0.0, released: false, aware: false, friendly36: false, ally124: false, goal: None, speed: 0.0, cooldown: 0.0,
             anim: Anim::new(Locomotion::Idle, 0.0), palette: Vec::new(), gun: None, punch_t: 0.0, act: None, combo: None, follow: true, in_car: false, next40: None, seat40: None,
-            hs114: None, kd_pending114: false, kd114: 0.0, kd_clip114: None, getup114: false, g123: Default::default(), b175: Default::default(), rag123: Default::default() };
+            hs114: None, kd_pending114: false, kd114: 0.0, kd_clip114: None, getup114: false, g123: Default::default(), b175: Default::default(), rag123: Default::default(), h188: Default::default() };
         let dt = 1.0 / 60.0;
         for _ in 0..60 * 12 {
             if let Some((p, done)) = hop_step124(ID, dt) { a.pos = p; if !done { continue; } }
@@ -3178,7 +3243,7 @@ mod follow125_tests {
         Actor { name: format!("f{id}"), preset: String::new(), group: String::new(), id, pos, yaw: 0.0, home: Vec3::ZERO, leash: None,
             attack_on_sight: false, alive: true, dead_t: 0.0, released: false, aware: false, friendly36: false, ally124: false, goal: None, speed: 0.0, cooldown: 0.0,
             anim: Anim::new(Locomotion::Idle, 0.0), palette: Vec::new(), gun: None, punch_t: 0.0, act: None, combo: None, follow: true, in_car: false, next40: None, seat40: None,
-            hs114: None, kd_pending114: false, kd114: 0.0, kd_clip114: None, getup114: false, g123: Default::default(), b175: Default::default(), rag123: Default::default() }
+            hs114: None, kd_pending114: false, kd114: 0.0, kd_clip114: None, getup114: false, g123: Default::default(), b175: Default::default(), rag123: Default::default(), h188: Default::default() }
     }
     fn floor() -> sr_physics::PhysicsWorld {
         let mut w = sr_physics::PhysicsWorld::new();
@@ -3338,3 +3403,7 @@ pub(crate) fn carhit140_on() -> bool {
 const KRAG140_K: f32 = 1.15; // GUESSED, see carhit140_on
 fn krag_k140() -> f32 { if carhit140_on() { KRAG140_K } else { KRAG139_K } }
 static KILL140: std::sync::Mutex<Vec<(u64, Vec3, Vec3)>> = std::sync::Mutex::new(Vec::new()); // car140: (actor id, throw, pushed feet)
+
+#[cfg(test)]
+#[path = "corpse188_tests.rs"]
+mod corpse188_tests;

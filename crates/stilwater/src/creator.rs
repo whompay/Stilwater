@@ -767,10 +767,11 @@ pub fn character_spec_for_look(assets: &Assets, look: &PlayerLook, catalog: &Cre
     // customization_slot_defaults jacket.
     // app143: the outfit is what the player wears (default = that table), each piece in the wear option the flags allow.
     let stock = crate::store_app143::on().then(|| crate::store_app143::Stock::of(&assets.tables)).flatten();
-    let outfit143 = stock.as_ref().map(|s| crate::store_app143::resolve(s, &look.wardrobe));
+    let fill188 = stock.as_ref().and_then(|s| crate::sr2clothes188::absent(s, &look.wardrobe)); // sr2clothes188: SR2 install gone
+    let outfit143 = stock.as_ref().map(|s| crate::store_app143::resolve(s, fill188.as_ref().unwrap_or(&look.wardrobe)));
     if let (Some(s), Some(o)) = (&stock, &outfit143) {
         spec.items.retain(|i| i.mesh.to_ascii_lowercase().starts_with("pc_body"));
-        spec.items.extend(o.pieces.iter().map(|p| item(assets, &s.items[p.item].wears[p.wear].mesh, Some(p.variant.clone()))));
+        spec.items.extend(o.pieces.iter().filter(|p| !s.items[p.item].wears[p.wear].mesh.is_empty()).map(|p| item(assets, &s.items[p.item].wears[p.wear].mesh, Some(p.variant.clone()))));
     } else if let Ok(t) = assets.tables.get("customization_default_items") {
         let outfit: Vec<ItemSpec> = t
             .records()
@@ -1368,6 +1369,13 @@ pub fn look_from_text_in(dir: &Path, text: &str) -> Result<PlayerLook, CreatorEr
 }
 
 /// creator6: `build_look` with the process-wide shared assets of `dir`.
+/// sr2clothes188: only the body part of a look (no textures).
+pub(crate) fn body188(dir: &Path, look: &PlayerLook) -> Option<sr_character::Part> {
+    let s = shared(dir).ok()?;
+    let ch = sr_character::assemble::assemble(&s.assets, &character_spec_for_look(&s.assets, look, &s.catalog)).ok()?;
+    ch.parts.into_iter().find(|p| p.mesh.to_ascii_lowercase().starts_with("pc_body"))
+}
+
 pub fn build_look_in(dir: &Path, look: &PlayerLook) -> Result<(Arc<Assets>, Character, Vec<LookTexture>), CreatorError> {
     let s = shared(dir)?;
     let (ch, tex) = build_look(&s.assets, &s.catalog, look)?;

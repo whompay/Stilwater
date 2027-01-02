@@ -1778,6 +1778,8 @@ fn install_natives(host: &ScriptHost, st: &Rc<RefCell<St>>) -> mlua::Result<()> 
                 let who = char_arg.map(|i| s_arg(a, i)).unwrap_or_default();
                 let ty = s_arg(a, if char_arg.is_some() && n != "audio_play_persona_line_do" { 2 } else { 1 });
                 if n == "audio_play_for_mover_do" && super::mover185::sound(&cue, &who) { return Ok(MultiValue::from_iter([Value::Number(-1.0), Value::Number(2.5)])); } // mover185
+                // talk188: a real handle while mvoice119 runs (not for the call: ug_lib.lua ignores its result)
+                let h188 = if n == "audio_play_for_cellphone_do" || cue.is_empty() { None } else { crate::mvoice119::reserve188() };
                 // voice167 #304: the call's conversation line (ug_lib audio_play_for_cellphone arg 5 'conv_name', VERIFIED) was never
                 // queued (only the ring cue); persona lines carry a tag so the exe resolves the character's persona.
                 if crate::voice167::on() && n == "audio_play_for_cellphone_do" {
@@ -1786,9 +1788,9 @@ fn install_natives(host: &ScriptHost, st: &Rc<RefCell<St>>) -> mlua::Result<()> 
                     let conv = s_arg(a, 4);
                     if !conv.is_empty() { s.voice_lines.push((conv, s_arg(a, 5), format!("cellconv167:{}", (r * iv).min(10.0)))); }
                 } else if crate::voice167::on() && n == "audio_play_persona_line_do" {
-                    s.voice_lines.push((cue, who, "persona167".into()));
+                    s.voice_lines.push((cue, who, crate::mvoice119::tag188(h188, "persona167")));
                 } else {
-                    s.voice_lines.push((cue, who, ty));
+                    s.voice_lines.push((cue, who, crate::mvoice119::tag188(h188, &ty)));
                 } // voice167
                 s.next_audio_handle += 1;
                 // mission47: the phone call's begin / end callbacks (ug_lib.lua:267 args 8 + 9, registered with
@@ -1802,14 +1804,19 @@ fn install_natives(host: &ScriptHost, st: &Rc<RefCell<St>>) -> mlua::Result<()> 
                     if !b.is_empty() { s.delayed34.push((rings.min(10.0), b, vec![])); }
                     if !e.is_empty() { s.delayed34.push((rings.min(10.0) + 6.0, e, vec![])); }
                 }
+                if let Some(h) = h188 { return Ok(MultiValue::from_iter([Value::Number(h as f64), Value::Number(2.5)])); } // talk188
                 // Handle numbers are never polled as playing (audio_is_playing -> false), so -1 keeps
                 // blocking callers on the delay(play_time) path, like retail when the line is not loaded.
                 Ok(MultiValue::from_iter([Value::Number(-1.0), Value::Number(2.5)]))
             }),
         )?;
     }
-    reg("audio_is_playing", Box::new(|_, _, _| ret(Value::Boolean(false))))?; // avs18
-    for n in ["audio_stop", "audio_stop_do", "audio_update_mover_pos", "audio_fade_out", "audio_set_volume"] {
+    reg("audio_is_playing", Box::new(|_, _, a| ret(Value::Boolean(crate::mvoice119::playing188(n_arg(a, 0).unwrap_or(0.0) as i64)))))?; // avs18 // talk188
+    for n in ["audio_stop", "audio_stop_do"] { reg(n, Box::new(|_, _, a| { crate::mvoice119::stop188(n_arg(a, 0).unwrap_or(0.0) as i64); none() }))?; } // talk188
+    // phone188: ug_lib.lua audio_play_for_cellphone_force (VERIFIED names)
+    reg("cell_phone_animate_start_do", Box::new(|_, _, _| { crate::phone188::set_script(true); none() }))?;
+    reg("cell_phone_animate_stop_do", Box::new(|_, _, _| { crate::phone188::set_script(false); none() }))?;
+    for n in ["audio_update_mover_pos", "audio_fade_out", "audio_set_volume"] {
         reg(n, Box::new(|_, _, _| none()))?; // avs18
     }
     reg(

@@ -1731,7 +1731,7 @@ fn load_role_bodies() -> Vec<CpuBody> {
 }
 
 /// sr2peds44: STILWATER_SR2PEDS44_PAT=0 = old (pattern draws use material placeholder colours, tint overwritten).
-fn pat44_on() -> bool {
+pub(crate) fn pat44_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("STILWATER_SR2PEDS44_PAT").map_or(true, |v| v.trim() != "0"))
 }

@@ -3127,7 +3127,7 @@ impl Peds {
             let fw = camera.forward();
             let back = -Vec3::new(fw.x, 0.0, fw.z).normalize_or(Vec3::Z);
             let (pp, car) = if player.active { if player.in_vehicle() { (None, Some(player.position())) } else { (Some(player.position()), None) } } else { (None, None) };
-            self.homies30_pre(pp, car, back, dt);
+            self.homies30_pre(pp, car, back, phys, dt);
             self.crowd.keep = self.homies.ids().collect();
             let t175 = std::time::Instant::now();
             self.spots175(focus.center, focus.view, phys, dt); // gang175 GANGSPOT175 (#84)
@@ -3798,10 +3798,13 @@ impl Peds {
                 continue;
             }
             let from = m.walker.pos + Vec3::Y * 1.35;
-            let to = p + Vec3::Y * 1.2;
+            let mut to = p + Vec3::Y * 1.2;
             let ray = to - from;
             let len = ray.length();
-            if len < 0.1 || phys.raycast_static(from, ray / len, len).is_some_and(|h| h.distance < len - 0.5) {
+            if crate::los188::on() { // los188: the chest or the head has to be free
+                let Some(a) = crate::los188::aim(phys, from, p, crate::los188::crouched(), false) else { continue };
+                to = a;
+            } else if len < 0.1 || phys.raycast_static(from, ray / len, len).is_some_and(|h| h.distance < len - 0.5) {
                 continue; // no line of sight: keep chasing
             }
             // Stand and shoot.
@@ -3886,8 +3889,23 @@ impl Peds {
         let Some(p) = target else { return };
         if foes.is_empty() { return; }
         let v = m_speed175(p, dt);
-        let sight = |o: Vec3, d: Vec3, l: f32| phys.raycast_static(o, d, l).map(|h| h.distance);
+        let sight = |o: Vec3, d: Vec3, l: f32| if crate::los188::on() { (!crate::los188::clear(phys, o, o + d * l)).then_some(0.0) /* los188: cars / crates hide him too */ } else { phys.raycast_static(o, d, l).map(|h| h.distance) };
         let solid = |o: Vec3, d: Vec3, l: f32| phys.raycast(o, d, l).map(|h| h.distance);
+        // homie188: the player's street homies on their feet, outside the car
+        let homies188: Vec<(u64, Vec3)> = if crate::mission::actors::homie188::on() {
+            self.crowd.members.iter().filter(|m| m.dead.is_none() && !m.frozen && m.react.rag.is_none() && self.homies.has(m.id) && !self.homies.hidden(m.id)).map(|m| (m.id, m.walker.pos)).collect()
+        } else { Vec::new() };
+        let low188 = crate::los188::crouched();
+        let mut marks188: std::collections::HashMap<u64, u64> = Default::default();
+        for m in self.crowd.members.iter_mut().filter(|m| m.dead.is_none() && m.react.armed175) {
+            let (pos, eye) = (m.walker.pos, m.walker.pos + Vec3::Y * 1.35);
+            let roll = ((m.id ^ u64::from(pos.x.to_bits()).rotate_left(13) ^ u64::from(m.react.gun_n)).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f32 / 16_777_216.0;
+            let r = &mut m.react;
+            let t = r.b175.target188(&mut r.g123, &homies188, pos, p, || crate::los188::aim(phys, eye, p, low188, false).is_some(), |h| crate::los188::clear(phys, eye, h + Vec3::Y * 1.3), roll, dt);
+            r.b175.low188 = t.is_none() && low188;
+            if let Some((id, _)) = t { marks188.insert(m.id, id); }
+        }
+        let mut homie_shots188: Vec<(PedShot, Option<u64>)> = Vec::new();
         let at: Vec<Vec3> = self.crowd.members.iter().filter(|m| m.react.armed175).map(|m| m.walker.pos).collect();
         let _ = &at;
         // gang176: one path plan per frame for a man who has lost sight of the player
@@ -3898,9 +3916,10 @@ impl Peds {
             if b.lost > 20.0 { continue; } // gives up (GUESSED)
             if !b.path.is_empty() { m.react.fight = m.react.fight.max(3.0); }
         }
-        if crate::gang178::plan178_on() { self.plan178(p); } else // gang178 PLAN178: the search goes on over several frames
-        if let Some(m) = self.crowd.members.iter_mut().filter(|m| m.dead.is_none() && m.react.armed175 && !m.react.b175.los && m.react.b175.lost > 0.3 && (m.react.b175.plan_t <= 0.0 || (m.react.b175.plan_t < 2.5 && (m.react.b175.path_to - p).length() > 5.0))).min_by(|a, b| a.react.b175.plan_t.total_cmp(&b.react.b175.plan_t)) {
+        if crate::gang178::plan178_on() { self.plan178(); } else // gang178 PLAN178: the search goes on over several frames
+        if let Some(m) = self.crowd.members.iter_mut().filter(|m| m.dead.is_none() && m.react.armed175 && !m.react.b175.los && m.react.b175.lost > 0.3 && (m.react.b175.plan_t <= 0.0 || (m.react.b175.plan_t < 2.5 && (m.react.b175.path_to - m.react.b175.goal188).length() > 5.0))).min_by(|a, b| a.react.b175.plan_t.total_cmp(&b.react.b175.plan_t)) {
             let t = std::time::Instant::now();
+            let p = m.react.b175.goal188; // homie188
             let (r, ok) = self.nav.chase_route176(m.walker.pos, p).unwrap_or_default();
             if m.id % 3 == 0 || t.elapsed().as_micros() > 1500 { log::info!("gang176: street gunman {} plans his way: {} m (reaches him: {ok}) in {:.2} ms", m.id, r.len(), t.elapsed().as_secs_f32() * 1000.0); }
             let b = &mut m.react.b175;
@@ -3913,10 +3932,12 @@ impl Peds {
         for m in self.crowd.members.iter_mut().filter(|m| m.dead.is_none() && !m.frozen && m.react.armed175 && m.react.clip.is_none() && m.react.rag.is_none()) {
             let Some(c) = presets.get(m.preset) else { continue };
             let Some(g) = gang_gun(&c.preset, m.id) else { continue };
+            let mark188 = marks188.get(&m.id).copied(); // homie188: everything below is about his target `p`
+            let p = m.react.b175.goal188;
             let d = p - m.walker.pos;
             let flat = Vec3::new(d.x, 0.0, d.z).length();
             m.react.gun_cd = (m.react.gun_cd - dt).max(0.0);
-            if flat < crate::ped_react::REACH + 0.5 || flat > g5::RANGE175 + 5.0 || d.y.abs() > 8.0 { continue; }
+            if (mark188.is_none() && flat < crate::ped_react::REACH + 0.5) || flat > g5::RANGE175 + 5.0 || d.y.abs() > 8.0 { continue; }
             let rr = ((m.id ^ u64::from(m.react.gun_cd.to_bits()).rotate_left(17) ^ u64::from(m.walker.pos.x.to_bits())).wrapping_mul(0xBF58_476D_1CE4_E5B9) >> 40) as f32 / 16_777_216.0;
             let mv = g5::street175(&mut m.react.b175, &mut m.react.g123, m.id, m.walker.pos, p, &sight, &solid, &foes, rr, dt);
             if m.react.b175.los { m.react.fight = m.react.fight.max(12.0); } // keeps fighting while he sees the player
@@ -3936,18 +3957,27 @@ impl Peds {
                 }
             }
             crate::mission::gunai123::qa_note(m.walker.pos, p); // QA camera only
+            let from = m.walker.pos + Vec3::Y * 1.35;
             if m.react.gun_cd > 0.0 || !m.react.b175.los || flat > g5::RANGE175 || !m.react.g123.can_fire(false) || dy.abs() > 0.35 || crate::grab36::gang_hold38(&c.preset) { continue; }
+            let to = if crate::los188::on() { // los188: at the chest or the head, whatever is free now
+                let Some(a) = crate::los188::aim(phys, from, p, m.react.b175.low188, false) else { m.react.gun_cd = 0.1; continue };
+                a
+            } else { p + Vec3::Y * 1.2 };
             m.react.gun_n = m.react.gun_n.wrapping_add(1);
             let h = (m.id ^ u64::from(m.react.gun_n).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
             let r1 = ((h >> 40) & 0xFFFF) as f32 / 65535.0;
             let r2 = ((h >> 20) & 0xFFFF) as f32 / 65535.0;
             m.react.gun_cd = g.gap * (0.8 + 0.4 * r2); // beretta 500-750 ms
-            let from = m.walker.pos + Vec3::Y * 1.35;
             let muzzle = m.react.gun.map_or(from, |t| t.transform_point3(Vec3::new(0.0, 0.0, 0.2)));
-            self.gun_shots.push(PedShot { ped: m.id, from: muzzle, to: p + Vec3::Y * 1.2, hit: r1 < g5::hit_chance175(flat, v), rifle: g.rifle });
+            if let Some(h) = mark188 { // homie188: combat resolves it like the homies' own shots (damage, kill -> 30 s to revive him)
+                homie_shots188.push((PedShot { ped: m.id, from: muzzle, to, hit: r1 < g5::hit_chance175(flat, 0.0) * g5::HOMIE_HIT188, rifle: g.rifle }, Some(h)));
+            } else {
+                self.gun_shots.push(PedShot { ped: m.id, from: muzzle, to, hit: r1 < g5::hit_chance175(flat, v), rifle: g.rifle });
+            }
             crate::mission::gunai123::fired(&mut m.react.g123, self.react_clips.gun123.for_gun(g.rifle), r2);
             if m.react.gun_n % 4 == 1 { log::info!("gangfight175: street ped {} fires at {flat:.1} m (shot {}, cover {})", m.id, m.react.gun_n, m.react.g123.cover.is_some()); }
         }
+        self.homies.shots.extend(homie_shots188);
         // QA / log: how many gunmen move, see him, are in cover (every 2 s while a fight runs)
         thread_local! { static L: std::cell::Cell<(f32, u32, u32, u32, u32)> = const { std::cell::Cell::new((0.0, 0, 0, 0, 0)) }; }
         let mut l = L.with(|c| c.get());
@@ -3967,12 +3997,12 @@ impl Peds {
     }
 
     /// gang178 PLAN178: one gunman's way to the player at a time, at most SLICE178 per frame (was: the whole search in one frame, 1-3.6 ms).
-    fn plan178(&mut self, p: Vec3) {
+    fn plan178(&mut self) {
         const SLICE178: std::time::Duration = std::time::Duration::from_micros(250);
         let t = std::time::Instant::now();
         if self.plan178.is_none() {
-            let Some(m) = self.crowd.members.iter().filter(|m| m.dead.is_none() && m.react.armed175 && !m.react.b175.los && m.react.b175.lost > 0.3 && (m.react.b175.plan_t <= 0.0 || (m.react.b175.plan_t < 2.5 && (m.react.b175.path_to - p).length() > 5.0))).min_by(|a, b| a.react.b175.plan_t.total_cmp(&b.react.b175.plan_t)) else { return };
-            let id = m.id;
+            let Some(m) = self.crowd.members.iter().filter(|m| m.dead.is_none() && m.react.armed175 && !m.react.b175.los && m.react.b175.lost > 0.3 && (m.react.b175.plan_t <= 0.0 || (m.react.b175.plan_t < 2.5 && (m.react.b175.path_to - m.react.b175.goal188).length() > 5.0))).min_by(|a, b| a.react.b175.plan_t.total_cmp(&b.react.b175.plan_t)) else { return };
+            let (id, p) = (m.id, m.react.b175.goal188); // homie188: the way to his own target
             match self.nav.chase_begin178(m.walker.pos, p) {
                 Some(j) => self.plan178 = Some((id, j, 0, 0.0, 0.0)),
                 None => { if let Some(m) = self.crowd.members.iter_mut().find(|m| m.id == id) { let b = &mut m.react.b175; b.path.clear(); b.path_to = p; b.blocked = true; b.plan_t = 7.0; } return; }

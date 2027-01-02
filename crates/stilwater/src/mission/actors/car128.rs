@@ -407,11 +407,11 @@ impl Actors {
             // the player getting in through the passenger door slides over: wait until he sits
             let can_start = ph == 1 || pside > 0.0;
             let b145 = crate::board145::on(); // homie145 BOARD145 (#240 #241 #245)
-            if b145 { crate::board145::retain(|id| list.iter().any(|a| a.id == id && a.alive && a.follow && a.seat40.is_none()) && !st.rides.contains_key(&id)); }
+            if b145 { crate::board145::retain(|id| list.iter().any(|a| a.id == id && a.alive && a.follow && a.h188.down.is_none() && a.seat40.is_none()) && !st.rides.contains_key(&id)); }
             let cpos = m.w_axis.truncate();
             let slow = vel.length() < SLOW128;
             let mut cand: Vec<(f32, usize)> = list.iter().enumerate()
-                .filter(|(_, a)| a.alive && a.follow && a.seat40.is_none() && !st.rides.contains_key(&a.id))
+                .filter(|(_, a)| a.alive && a.follow && a.h188.down.is_none() && a.seat40.is_none() && !st.rides.contains_key(&a.id))
                 .map(|(i, a)| (Vec3::new(a.pos.x - cpos.x, 0.0, a.pos.z - cpos.z).length(), i)).collect();
             cand.sort_by(|a, b| a.0.total_cmp(&b.0));
             for (d, i) in cand {
@@ -478,7 +478,7 @@ impl Actors {
         // homie145 BOARD145: the player gets out / has no car: homies still on their way just follow on foot
         if crate::board145::on() && inp.player.is_none_or(|p| p.1 == 2) {
             crate::board145::clear();
-            if inp.player.is_some() { let ids: Vec<u64> = list.iter().filter(|a| a.alive && a.follow && a.seat40.is_none() && !st.rides.contains_key(&a.id) && !st.out132.contains(&a.id)).map(|a| a.id).collect(); st.walk.extend(ids); }
+            if inp.player.is_some() { let ids: Vec<u64> = list.iter().filter(|a| a.alive && a.follow && a.h188.down.is_none() && a.seat40.is_none() && !st.rides.contains_key(&a.id) && !st.out132.contains(&a.id)).map(|a| a.id).collect(); st.walk.extend(ids); }
         }
         // car131 NPC131 (#157): mission NPCs the script seated -> visible at their seat (no walk-in: character_add_vehicle seats at once).
         if npc131_on() {

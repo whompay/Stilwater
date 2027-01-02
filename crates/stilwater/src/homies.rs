@@ -19,6 +19,7 @@
 
 use super::{PedShot, Peds, heading, yaw_of, DEFAULT_WALK, FLEE_SPEED};
 use glam::Vec3;
+use crate::mission::actors::homie188; // homie188: switch + the party's shooting numbers
 
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -43,6 +44,12 @@ const WARP_D: f32 = 70.0;
 const GUN_GAP: f32 = 1.1;
 const GUN_ACC: f32 = 0.35;
 const GUN_RANGE: f32 = 28.0;
+/// homie188 (GUESSED): he stands and shoots up to this far, runs closer beyond it; never leaves the player further than LEASH188.
+const STAND188: f32 = 20.0;
+const LEASH188: f32 = 30.0;
+/// homie188: seconds between two looks for a target / line of fire, and between two route plans.
+const LOOK188: f32 = 0.25;
+const PLAN188: f32 = 1.5;
 /// GUESSED: enemies fighting the player this close to the player are engaged.
 const ENGAGE_R: f32 = 40.0;
 
@@ -83,6 +90,45 @@ pub(crate) struct Homie {
     pub run: bool,
     /// Has a target this frame (gun in hand).
     pub armed: bool,
+    pub f188: Fight188,
+}
+
+/// homie188: a homie's gunfight: his target, whether the line to it is free, the timers.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Fight188 {
+    target: Option<u64>,
+    clear: bool,
+    look_t: f32,
+    plan_t: f32,
+}
+
+/// homie188: what he does about his target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Do188 { Shoot, Close }
+
+impl Fight188 {
+    /// The enemy he fights now: (id, feet, distance, what to do). The nearest of the three closest he has a free line to, else the
+    /// nearest one (he walks round until he sees him).
+    fn step(&mut self, pos: Vec3, player: Vec3, enemies: &[(u64, Vec3)], clear: impl Fn(Vec3) -> bool, dt: f32) -> Option<(u64, Vec3, f32, Do188)> {
+        self.look_t -= dt;
+        self.plan_t -= dt;
+        let gone = self.target.is_none_or(|t| !enemies.iter().any(|e| e.0 == t));
+        if self.look_t <= 0.0 || gone {
+            self.look_t = LOOK188;
+            let old = self.target;
+            let mut c: Vec<(f32, u64, Vec3)> = enemies.iter().filter(|e| (e.1 - player).length() < LEASH188).map(|(id, e)| ((*e - pos).length(), *id, *e)).filter(|e| e.0 < homie188::range()).collect();
+            // the man he shoots at already counts as 4 m closer: no flipping between two
+            c.sort_by(|a, b| { let k = |e: &(f32, u64, Vec3)| e.0 - if Some(e.1) == old { 4.0 } else { 0.0 }; k(a).total_cmp(&k(b)) });
+            let seen = c.iter().take(3).find(|e| clear(e.2));
+            self.clear = seen.is_some();
+            self.target = seen.or(c.first()).map(|e| e.1);
+            if self.target != old { self.plan_t = 0.0; }
+        }
+        let t = self.target?;
+        let e = enemies.iter().find(|e| e.0 == t)?.1;
+        let d = (e - pos).length();
+        Some((t, e, d, if self.clear && d <= STAND188 { Do188::Shoot } else { Do188::Close }))
+    }
 }
 
 #[derive(Default)]
@@ -169,7 +215,7 @@ impl Peds {
             let pick = self.homies.list.iter().filter(|h| h.down.is_some()).filter_map(|h| {
                 let m = self.crowd.members.iter().find(|m| m.id == h.id)?;
                 let d = Vec3::new(m.walker.pos.x - p.x, 0.0, m.walker.pos.z - p.z).length();
-                (d < REVIVE_RANGE).then_some((d, h.id))
+                (d < REVIVE_RANGE && (!homie188::on() || (m.walker.pos.y - p.y).abs() < 1.5)).then_some((d, h.id))
             }).min_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((_, id)) = pick {
                 self.homies30_revive(id);
@@ -196,7 +242,7 @@ impl Peds {
         };
         let name = self.presets.get(preset).map(|c| c.preset.clone()).unwrap_or_default();
         let cruise0 = self.crowd.members.iter().find(|m| m.id == id).map_or(DEFAULT_WALK, |m| m.walker.cruise);
-        self.homies.list.push(Homie { id, head: head_of(&name), down: None, boarded: false, car_t: 0.0, gun_t: 0.5, cruise0, run: false, armed: false });
+        self.homies.list.push(Homie { id, head: head_of(&name), down: None, boarded: false, car_t: 0.0, gun_t: 0.5, cruise0, run: false, armed: false, f188: Default::default() });
         if let Some(m) = self.crowd.members.iter_mut().find(|m| m.id == id) {
             m.walker.flee_from = None;
             m.fear = 0.0;
@@ -223,7 +269,7 @@ impl Peds {
         for &(d, id, preset) in cands.iter().take(n) {
             let name = self.presets.get(preset).map(|c| c.preset.clone()).unwrap_or_default();
             let cruise0 = self.crowd.members.iter().find(|m| m.id == id).map_or(DEFAULT_WALK, |m| m.walker.cruise);
-            self.homies.list.push(Homie { id, head: head_of(&name), down: None, boarded: false, car_t: 0.0, gun_t: 0.5, cruise0, run: false, armed: false });
+            self.homies.list.push(Homie { id, head: head_of(&name), down: None, boarded: false, car_t: 0.0, gun_t: 0.5, cruise0, run: false, armed: false, f188: Default::default() });
             if let Some(m) = self.crowd.members.iter_mut().find(|m| m.id == id) {
                 m.walker.flee_from = None;
                 m.fear = 0.0;
@@ -277,7 +323,14 @@ impl Peds {
         h.down = None;
         if let Some(m) = self.crowd.members.iter_mut().find(|m| m.id == id) {
             m.dead = None;
-            m.react = Default::default();
+            if homie188::on() && let Some(r) = m.react.rag.as_mut().filter(|r| !r.world.is_empty()) {
+                // homie188: he lies there as a ragdoll -> the get-up clip from that pose (was: standing at once)
+                r.killed = false;
+                r.settled = false;
+                super::rag_settle(m);
+            } else {
+                m.react = Default::default();
+            }
             m.walker.idle = 0.5;
             m.walker.route.clear();
         }
@@ -309,7 +362,7 @@ impl Peds {
     pub fn homies30_prompt(&self, player: Option<Vec3>) -> Option<String> {
         let p = player?;
         let near = self.homies.list.iter().filter(|h| h.down.is_some()).any(|h| {
-            self.crowd.members.iter().find(|m| m.id == h.id).is_some_and(|m| Vec3::new(m.walker.pos.x - p.x, 0.0, m.walker.pos.z - p.z).length() < REVIVE_RANGE + 1.0)
+            self.crowd.members.iter().find(|m| m.id == h.id).is_some_and(|m| Vec3::new(m.walker.pos.x - p.x, 0.0, m.walker.pos.z - p.z).length() < if homie188::on() { REVIVE_RANGE } else { REVIVE_RANGE + 1.0 } && (!homie188::on() || (m.walker.pos.y - p.y).abs() < 1.5))
         });
         if near {
             return Some("Press E to revive your homie.".to_string());
@@ -319,7 +372,7 @@ impl Peds {
 
     /// homie30: every frame before the crowd moves: follow / fight / car / down timers.
     /// `player`: feet on foot; `car`: car position while driving; `back`: unit vector behind the player.
-    pub(crate) fn homies30_pre(&mut self, player: Option<Vec3>, car: Option<Vec3>, back: Vec3, dt: f32) {
+    pub(crate) fn homies30_pre(&mut self, player: Option<Vec3>, car: Option<Vec3>, back: Vec3, phys: &sr_physics::PhysicsWorld, dt: f32) {
         if !on() {
             return;
         }
@@ -345,6 +398,7 @@ impl Peds {
         let mut expired = Vec::new();
         let mut shots = Vec::new();
         let n = self.homies.list.len();
+        let mut planned188 = false; // homie188: one route plan per frame
         for i in 0..n {
             let r = self.homies.unit();
             let h = &mut self.homies.list[i];
@@ -400,8 +454,51 @@ impl Peds {
                 m.walker.route.clear();
                 log::info!("homie30 UNBOARD ped {}", h.id);
             }
+            // homie188: lying / getting up after a fall: no walking, no shooting
+            if homie188::on() && (m.react.rag.is_some() || m.react.down > 0.0 || matches!(m.react.clip, Some(crate::ped_react::Clip::GetupBack | crate::ped_react::Clip::GetupFront))) {
+                h.gun_t = h.gun_t.max(0.4);
+                continue;
+            }
+            if homie188::on() {
+                let eye = m.walker.pos + Vec3::Y * 1.35;
+                let f = h.f188.step(m.walker.pos, p, &enemies, |e| crate::los188::clear(phys, eye, e + Vec3::Y * 1.3), dt);
+                if let Some((tid, e, d, act)) = f {
+                    h.armed = true;
+                    h.gun_t -= dt;
+                    if act == Do188::Close {
+                        // no free line / too far: run round on the walking map until he sees him
+                        if h.f188.plan_t <= 0.0 && !planned188 {
+                            planned188 = true;
+                            h.f188.plan_t = PLAN188 + 0.5 * r;
+                            m.walker.route = self.nav.chase_route176(m.walker.pos, e).map(|x| x.0).filter(|w| !w.is_empty()).unwrap_or_else(|| vec![e]);
+                        } else if m.walker.route.is_empty() { m.walker.route = vec![e]; }
+                        m.walker.idle = 0.0;
+                        m.walker.cruise = FLEE_SPEED;
+                        h.run = true;
+                        h.gun_t = h.gun_t.max(0.25); // raises the gun first when he stops
+                        continue;
+                    }
+                    h.f188.plan_t = 0.0;
+                    m.walker.route.clear();
+                    m.walker.idle = m.walker.idle.max(0.3);
+                    m.walker.speed = 0.0;
+                    let to = Vec3::new(e.x - m.walker.pos.x, 0.0, e.z - m.walker.pos.z);
+                    if to.length_squared() > 1e-4 { m.walker.yaw = yaw_of(to); }
+                    if h.gun_t <= 0.0 && m.react.clip.is_none() {
+                        let aim = e + Vec3::Y * 1.3;
+                        if !crate::los188::clear(phys, eye, aim) { h.f188.look_t = 0.0; h.gun_t = 0.1; continue; }
+                        h.gun_t = homie188::gap(r);
+                        let from = m.react.gun.map_or(eye + heading(m.walker.yaw) * 0.45, |t| t.transform_point3(Vec3::new(0.0, 0.0, 0.2)));
+                        let hit = (r * 7919.0).fract() < homie188::chance(d); // its own roll, not the one of the cadence
+                        shots.push((PedShot { ped: h.id, from, to: aim, hit, rifle: false }, Some(tid)));
+                        if crate::mission::gunai123::ally124_on() && crate::mission::gunai123::on() { crate::mission::gunai123::fired(&mut m.react.g123, &self.react_clips.gun123, r); }
+                        crate::mission::gunai123::qa_note_ally124(m.walker.pos, e); // QA camera only
+                    }
+                    continue;
+                }
+            }
             // fight: nearest enemy in gun range.
-            let target = enemies.iter().map(|(id, e)| ((*e - m.walker.pos).length(), *id, *e)).filter(|t| t.0 < GUN_RANGE).min_by(|a, b| a.0.total_cmp(&b.0));
+            let target = enemies.iter().filter(|_| !homie188::on()).map(|(id, e)| ((*e - m.walker.pos).length(), *id, *e)).filter(|t| t.0 < GUN_RANGE).min_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((d, tid, e)) = target {
                 h.armed = true;
                 let to = Vec3::new(e.x - m.walker.pos.x, 0.0, e.z - m.walker.pos.z);
@@ -497,3 +594,29 @@ impl Peds {
     }
 }
 
+#[cfg(test)]
+mod tests188 {
+    use super::*;
+    #[test]
+    fn homie188_picks_the_enemy_he_can_hit() {
+        let e = [(1u64, Vec3::new(5.0, 0.0, 0.0)), (2, Vec3::new(0.0, 0.0, 9.0))];
+        let mut f = Fight188::default();
+        // the nearest one stands behind a wall: he shoots the other
+        assert!(matches!(f.step(Vec3::ZERO, Vec3::ZERO, &e, |p| p.x < 1.0, 0.016), Some((2, _, _, Do188::Shoot))));
+        // nobody in sight: he goes for the nearest (the one he fought counts as 4 m closer, 5.0 and 5.0 -> either), no shots
+        f.look_t = 0.0;
+        assert!(matches!(f.step(Vec3::ZERO, Vec3::ZERO, &e, |_| false, 0.016), Some((_, _, _, Do188::Close))));
+        // the target fell: the next one at once, not after the look timer
+        f.look_t = 1.0;
+        f.target = Some(7);
+        assert!(f.step(Vec3::ZERO, Vec3::ZERO, &e, |_| true, 0.016).is_some_and(|t| t.0 == 1));
+    }
+    #[test]
+    fn homie188_far_enemies() {
+        let mut f = Fight188::default();
+        let far = [(1u64, Vec3::new(25.0, 0.0, 0.0))];
+        assert!(matches!(f.step(Vec3::ZERO, Vec3::ZERO, &far, |_| true, 0.016), Some((1, _, _, Do188::Close))), "runs closer first");
+        let gone = [(1u64, Vec3::new(20.0, 0.0, 0.0))];
+        assert!(Fight188::default().step(Vec3::ZERO, Vec3::new(-15.0, 0.0, 0.0), &gone, |_| true, 0.016).is_none(), "does not leave the player for him");
+    }
+}

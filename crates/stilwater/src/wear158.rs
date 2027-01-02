@@ -68,6 +68,7 @@ pub(crate) fn sr1_entries(look: &crate::creator::PlayerLook) -> Vec<(String, Str
     let mut v = vec![(BARE.to_string(), String::new())];
     for (slot, worn) in &w.worn {
         if w.hidden.contains(slot) || worn.item.trim().is_empty() { continue; }
+        if let Some(e) = crate::sr2clothes188::female_entry(worn) { v.push(e); continue; } // sr2clothes188: an SR2 piece as it is
         v.push((format!("{SR1_TAG}{slot}"), format!("{}|{}", worn.item, worn.variant)));
     }
     v

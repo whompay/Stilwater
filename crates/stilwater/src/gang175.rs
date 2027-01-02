@@ -151,8 +151,35 @@ pub struct Brain175 {
     /// gang176: no way to him (he is in a building): waits at the end of the path instead of running along the facade.
     pub blocked: bool,
     look_t: f32,
+    /// los188: his target crouches (sight heights).
+    pub low188: bool,
+    /// homie188: who he goes for (the player or a street homie) and that target's feet this frame.
+    pub mind188: crate::mission::actors::homie188::Mind,
+    mark188: Option<u64>,
+    pub goal188: glam::Vec3,
 }
+/// homie188: the player counts as this much closer than he is when a street gunman picks his target (GUESSED).
+const PLAYER_PULL188: f32 = 0.7;
+/// homie188: a street homie is hit this much less often than the player would be (GUESSED: he has no cover and never heals).
+pub const HOMIE_HIT188: f32 = 0.5;
 impl Brain175 {
+    /// homie188: this frame's target among the street homies, None = the player at `p`. A new target drops everything the man knew about
+    /// the old one (sight, way, cover).
+    #[allow(clippy::too_many_arguments)]
+    pub fn target188(&mut self, g: &mut crate::mission::gunai123::G123, homies: &[(u64, glam::Vec3)], pos: glam::Vec3, p: glam::Vec3, sees_player: impl Fn() -> bool, clear: impl Fn(glam::Vec3) -> bool, roll: f32, dt: f32) -> Option<(u64, glam::Vec3)> {
+        let t = if homies.is_empty() { None } else { self.mind188.target(homies, pos, (p - pos).length() * PLAYER_PULL188, sees_player, clear, roll, dt) };
+        if t.map(|t| t.0) != self.mark188 {
+            self.mark188 = t.map(|t| t.0);
+            self.los_t = 0.0;
+            self.lost = 0.0;
+            self.path.clear();
+            self.plan_t = 0.0;
+            self.blocked = false;
+            g.cover = None;
+        }
+        self.goal188 = t.map_or(p, |t| t.1);
+        t
+    }
     /// Drop path points already reached / cut corners when the straight line to a later point is open; the point to walk to.
     pub fn waypoint(&mut self, ray: Ray, pos: glam::Vec3, dt: f32) -> Option<glam::Vec3> {
         let flat = |a: glam::Vec3| glam::Vec3::new(a.x - pos.x, 0.0, a.z - pos.z).length();
@@ -223,7 +250,9 @@ pub fn street175(b: &mut Brain175, g: &mut crate::mission::gunai123::G123, id: u
         let from = pos + Vec3::Y * 1.35;
         let d = p + Vec3::Y * 1.2 - from;
         let l = d.length();
-        b.los = l > 0.1 && los_ray(from, d / l, l).is_none_or(|h| h >= l - 0.5);
+        b.los = l > 0.1 && if crate::los188::on() { // los188: a free line to the chest or the head
+            crate::los188::heights(b.low188).into_iter().any(|h| { let d = p + Vec3::Y * h - from; let l = d.length(); los_ray(from, d / l, l).is_none_or(|t| t >= l - 0.05) })
+        } else { los_ray(from, d / l, l).is_none_or(|h| h >= l - 0.5) };
     }
     b.lost = if b.los { 0.0 } else { b.lost + dt };
     g.engaged = true;
@@ -447,6 +476,29 @@ mod tests175b {
             println!("gangfight175: gunman {id} sees the player after {seen:?} s at {pos:.1}");
             assert!(seen.is_some(), "gunman {id} stuck behind the wall at {pos:.1}");
         }
+    }
+
+    #[test]
+    fn homie188_street_gunmen_favour_the_player() {
+        let homies = [(9u64, Vec3::new(10.0, 0.0, 0.0))];
+        let p = Vec3::new(0.0, 0.0, 10.0);
+        let n = |sees: bool, clear: bool| (0..1000).filter(|i| Brain175::default().target188(&mut Default::default(), &homies, Vec3::ZERO, p, || sees, |_| clear, *i as f32 / 1000.0, 0.016).is_some()).count();
+        assert!((50..300).contains(&n(true, true)), "same distance: mostly the player ({})", n(true, true));
+        assert_eq!(n(true, false), 0, "a homie behind a wall is no target");
+        assert_eq!(n(false, true), 1000, "only the homie is in sight");
+    }
+
+    #[test]
+    fn homie188_new_target_forgets_the_old_way() {
+        let (mut b, mut g) = (Brain175::default(), crate::mission::gunai123::G123::default());
+        b.path = vec![Vec3::X];
+        b.blocked = true;
+        g.cover = Some(Vec3::X);
+        let h = [(9u64, Vec3::new(5.0, 0.0, 0.0))];
+        assert!(b.target188(&mut g, &h, Vec3::ZERO, Vec3::Z * 20.0, || false, |_| true, 0.5, 0.016).is_some());
+        assert!(b.path.is_empty() && !b.blocked && g.cover.is_none() && b.goal188 == h[0].1);
+        assert!(b.target188(&mut g, &[], Vec3::ZERO, Vec3::Z * 20.0, || true, |_| true, 0.5, 0.016).is_none(), "he is down / in the car: back to the player");
+        assert_eq!(b.goal188, Vec3::Z * 20.0);
     }
 
     #[test]

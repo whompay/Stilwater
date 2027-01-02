@@ -147,6 +147,11 @@ struct Active {
     prev142: Vec3,
     ylo142: f32,
     lift142: u32,
+    /// corpse188: bones for the wall test + last pelvis on the free side.
+    bones188: Vec<crate::corpse188::Bone>,
+    home188: Vec3,
+    /// corpse188: ground height where he stood.
+    floor188: f32,
 }
 
 #[derive(Default)]
@@ -319,7 +324,7 @@ fn edge142(rw: &mut PhysicsWorld, phys: &PhysicsWorld, a: &mut Active, pel: Vec3
     let below = phys.raycast_static(pel + Vec3::Y * 0.1, Vec3::NEG_Y, 0.8);
     if below.is_none() && a.t > 0.1 && a.lift142 < 6 {
         // under the ground? a static surface just above the pelvis and nothing under it
-        if let Some(top) = phys.raycast_static(pel + Vec3::Y * 2.0, Vec3::NEG_Y, 2.0).filter(|h| h.normal.y > 0.6 && h.point.y > pel.y + 0.05) {
+        if let Some(top) = phys.raycast_static(pel + Vec3::Y * 2.0, Vec3::NEG_Y, 2.0).filter(|h| h.normal.y > 0.6 && h.point.y > pel.y + 0.05 && !crate::corpse188::overhang(phys, pel, h.point.y, a.floor188)) {
             let up = top.point.y + 0.2 - pel.y;
             rw.ragdoll_shift142(a.id, Vec3::Y * up, true);
             a.lift142 += 1;
@@ -332,7 +337,7 @@ fn edge142(rw: &mut PhysicsWorld, phys: &PhysicsWorld, a: &mut Active, pel: Vec3
         // life150 UNDER150: limbs pressed through the ground (two-sided mesh: they stay stuck below) come back on top
         for (i, (p, _)) in poses.iter().enumerate().skip(1) {
             if p.y > g.point.y - 0.02 { continue; }
-            if let Some(top) = phys.raycast_static(*p + Vec3::Y * 0.5, Vec3::NEG_Y, 0.5).filter(|h| h.normal.y > 0.6 && h.point.y > p.y + 0.02) {
+            if let Some(top) = phys.raycast_static(*p + Vec3::Y * 0.5, Vec3::NEG_Y, 0.5).filter(|h| h.normal.y > 0.6 && h.point.y > p.y + 0.02 && !crate::corpse188::overhang(phys, *p, h.point.y, a.floor188)) {
                 rw.ragdoll_body_lift150(a.id, i, top.point.y + 0.06 - p.y);
                 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
                 let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -341,6 +346,12 @@ fn edge142(rw: &mut PhysicsWorld, phys: &PhysicsWorld, a: &mut Active, pel: Vec3
         }
     }
     below.is_none()
+}
+
+/// corpse188: the free side at the start = where the body stood (pelvis height, at least waist height for the test).
+fn home188(model: Mat4, pelvis: Vec3) -> Vec3 {
+    let b = model.w_axis;
+    Vec3::new(b.x, pelvis.y.max(b.y + 0.5), b.z)
 }
 
 /// Mirror between rig space and the mesh (npc23 `rag_world`: world = model * S * global).
@@ -655,17 +666,17 @@ impl Ragdolls {
             peds.ragdoll_settled(a.ped);
         }
         if ragedge142_on() { // phys142 RAGEDGE142 (#223): mission actor / cop / rider ragdolls + the player's: patch regrow + ground fail-safe
-            for (k, a) in self.extra.iter_mut() {
-                if let Some(pel) = self.world.ragdoll_poses(a.id).and_then(|p| p.first().map(|x| x.0)) { let _ = edge142(&mut self.world, phys, a, pel, dt, *k); }
-            }
+            self.edges_extra142(phys, dt);
             if let Some(a) = self.player.as_mut() && let Some(pel) = self.world.ragdoll_poses(a.id).and_then(|p| p.first().map(|x| x.0)) { let _ = edge142(&mut self.world, phys, a, pel, dt, PLAYER_RAG_ID); }
         }
         if self.active.is_empty() {
             self.world.step_ragdolls(dt); // resets the accumulator
+            self.unwall188(phys);
             return;
         }
         let t0 = std::time::Instant::now();
         let steps = self.world.step_ragdolls(dt);
+        self.unwall188(phys);
         let t_step = t0.elapsed().as_secs_f32() * 1000.0;
         let (_, worst_sub) = self.world.ragdoll_step_ms();
         // life151 QA (#223 ABORT150 proof): STILWATER_ABORT150_QA=<n> = the n-th frame with a live ragdoll gets one 14.8 ms substep (the hitch seen in 15302)
@@ -958,6 +969,42 @@ impl Ragdolls {
         self.test147.2 = Some((id, vi, 0.0));
     }
 
+    /// corpse188: all slots taken -> the longest running ragdoll (> 1 s) stops where it lies.
+    fn room188(&mut self) {
+        if !crate::corpse188::on() || self.extra.len() < crate::corpse188::slots() { return; }
+        if let Some(k) = self.extra.iter().filter(|e| e.1.t > 1.0).max_by(|a, b| a.1.t.total_cmp(&b.1.t)).map(|e| e.0) { self.extra_stop(k); }
+    }
+
+    /// corpse188: after a step, limbs that crossed a wall come back to the body's side.
+    fn unwall188(&mut self, phys: &PhysicsWorld) {
+        if !crate::corpse188::on() { return; }
+        for (who, a) in self.active.iter_mut().map(|a| (a.ped, a)).chain(self.extra.iter_mut().map(|(k, a)| (*k, a))).chain(self.player.iter_mut().map(|a| (PLAYER_RAG_ID, a))) {
+            let n = crate::corpse188::unwall(&mut self.world, phys, a.id, &a.bones188, &mut a.home188);
+            if n > 0 { log::info!("corpse188: body {who} t {:.2}: {n} limb(s) through a wall -> brought back, pelvis {:.2?}", a.t, a.home188); }
+        }
+    }
+
+    /// phys142 RAGEDGE142 for the mission actor / cop / rider ragdolls.
+    fn edges_extra142(&mut self, phys: &PhysicsWorld, dt: f32) {
+        for (k, a) in self.extra.iter_mut() {
+            if let Some(pel) = self.world.ragdoll_poses(a.id).and_then(|p| p.first().map(|x| x.0)) { let _ = edge142(&mut self.world, phys, a, pel, dt, *k); }
+        }
+    }
+
+    /// corpse188 tests: one physics step without peds; limbs of body `key` beyond a wall, farthest joint stretch (m from the pelvis).
+    #[cfg(test)]
+    pub(crate) fn step_test188(&mut self, phys: &PhysicsWorld, dt: f32) {
+        for (_, a) in self.extra.iter_mut() { a.t += dt; }
+        self.edges_extra142(phys, dt);
+        self.world.step_ragdolls(dt);
+        self.unwall188(phys);
+    }
+    #[cfg(test)]
+    pub(crate) fn walled188(&self, phys: &PhysicsWorld, key: u64) -> Option<(usize, Vec<(Vec3, Quat)>)> {
+        let a = &self.extra.iter().find(|e| e.0 == key)?.1;
+        Some((crate::corpse188::walled(&self.world, phys, a.id, &a.bones188), self.world.ragdoll_poses(a.id)?))
+    }
+
     fn drop_body(&mut self, a: &Active) {
         self.world.remove_ragdoll(a.id);
         self.world.remove_static(&a.patch);
@@ -1011,7 +1058,8 @@ impl Ragdolls {
     /// `player_start` (model = body model matrix, global = rig-space pose). false = no ragdoll.
     pub(crate) fn extra_start(&mut self, key: u64, rig: &sr_anim::Rig, phys: &mut PhysicsWorld, model: Mat4, global: &[Mat4], impulse: Vec3) -> bool {
         self.extra_stop(key);
-        if !enabled() || self.extra.len() >= 3 {
+        self.room188();
+        if !enabled() || self.extra.len() >= crate::corpse188::slots() {
             return false;
         }
         let st = crate::peds::RagdollStart { id: key, preset: 0, model, global: global.to_vec(), impulse, hit_at: model.w_axis.truncate() + Vec3::Y * 1.2, kind: crate::ped_react::PedHitKind::Bullet, killed: false };
@@ -1098,6 +1146,7 @@ impl Ragdolls {
     /// (`centre`, `half` m) along the throw.
     pub(crate) fn extra_start92(&mut self, key: u64, rig: &sr_anim::Rig, phys: &PhysicsWorld, model: Mat4, global: &[Mat4], impulse: Vec3, hit_h: f32, centre: Vec3, half: f32, cap: usize) -> bool { // rag92
         self.extra_stop(key);
+        if cap == crate::corpse188::slots() { self.room188(); }
         if !enabled() || self.extra.len() >= cap {
             return false;
         }
@@ -1339,7 +1388,13 @@ impl Ragdolls {
             return None;
         };
         log::info!("rag24 patch ped {}: {} verts {} tris centre {:.2?}", st.id, verts.len(), tris.len(), centre);
-        Some(Active { ped: st.id, id, ride, t: 0.0, still: 0.0, killed: st.killed, logged_land: false, patch, centre, half, start55: pelvis, peak_ang55: 0.0, anchor131: None, regrow142: 0, prev142: pelvis, ylo142: pelvis.y - 3.0, lift142: 0 })
+        Some(Active { ped: st.id, id, ride, t: 0.0, still: 0.0, killed: st.killed, logged_land: false, patch, centre, half, start55: pelvis, peak_ang55: 0.0, anchor131: None, regrow142: 0, prev142: pelvis, ylo142: pelvis.y - 3.0, lift142: 0,
+            bones188: specs.iter().enumerate().map(|(i, s)| {
+                let (a, b, r) = if i == 0 { (Vec3::ZERO, Vec3::ZERO, 0.12) } else { s.caps[0] };
+                crate::corpse188::Bone { parent: joints.iter().find(|j| j.child == i).map(|j| j.parent), a, b: s.caps.get(1).map_or(b, |c| c.1), r }
+            }).collect(),
+            home188: home188(st.model, pelvis),
+            floor188: phys.raycast_static(home188(st.model, pelvis), Vec3::NEG_Y, 4.0).map_or(st.model.w_axis.y, |h| h.point.y) })
     }
 
 }

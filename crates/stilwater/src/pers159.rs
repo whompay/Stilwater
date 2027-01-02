@@ -315,6 +315,7 @@ fn bank() -> Option<&'static Bank> {
                 out = Some(Bank { rig2, clips });
             } else {
                 log::warn!("pers159: no SR2 rig / anims.vpp_pc: no taunts / compliments");
+                if emote188_on() { BANK_LOADING.store(false, Ordering::Relaxed); return; } // emote188: a failed load is tried again at the next press
             }
             let _ = BANK.set(out);
         });
@@ -492,7 +493,7 @@ pub(crate) fn set_look_actions(look: &crate::creator::PlayerLook) {
     *CUR_ACT.lock().unwrap_or_else(|e| e.into_inner()) = (action_of(look, false), action_of(look, true), voice_prefix_of(look));
 }
 
-struct Play { clip: &'static str, t: f32, w: f32, out: bool, wait: f32 }
+struct Play { clip: &'static str, t: f32, w: f32, out: bool, wait: f32, mv188: f32 }
 static PLAY: Mutex<Option<Play>> = Mutex::new(None);
 /// blend in / out (s, GUESSED)
 const ACT_FADE: f32 = 0.2;
@@ -506,7 +507,7 @@ pub(crate) fn trigger(comp: bool) {
     let r = list(comp)[if comp { ci } else { ti }];
     let _ = bank();
     log::info!("pers159: {} '{}' ({})", if comp { "compliment" } else { "taunt" }, r.0, r.2);
-    *PLAY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Play { clip: r.2, t: 0.0, w: 0.0, out: false, wait: 0.0 });
+    *PLAY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Play { clip: r.2, t: 0.0, w: 0.0, out: false, wait: 0.0, mv188: 0.0 });
     if let Some(l) = line_of(r.3).filter(|_| !voice165_on()) { // pers165 VOICE165: animation only
         let tag = format!("{vp}PLAYER_{l}");
         match crate::sr2_sfx61::voice61(&tag, None, true) {
@@ -516,14 +517,39 @@ pub(crate) fn trigger(comp: bool) {
     }
 }
 
+/// emote188 (STILWATER_EMOTE188, default ON, =0 = old): a taunt / compliment always shows. Old: with a gun out (or just fired)
+/// the weapon pose was laid over it, so only the legs moved; walking cancelled it at once; the first press was lost when the clips
+/// took longer than 3 s to load, and a failed load was never tried again.
+pub(crate) fn emote188_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("STILWATER_EMOTE188").map_or(true, |v| v.trim() != "0"))
+}
+/// emote188: a taunt / compliment is on the body in the game now.
+pub(crate) fn emoting188() -> bool {
+    emote188_on() && PLAY.lock().map_or(false, |g| g.as_ref().is_some_and(|p| p.w > 0.0))
+}
+/// emote188: the player aims / shoots / hits: fade it out.
+pub(crate) fn stop188() {
+    if let Ok(mut g) = PLAY.lock() && let Some(p) = g.as_mut() { p.out = true; }
+}
+/// emote188: legs of `base`, from the first spine bone up the (model space) pose of `act`, moved onto the base's waist.
+fn upper188(rig: &sr_anim::Rig, base: &[glam::Mat4], act: &[glam::Mat4]) -> Vec<glam::Mat4> {
+    let mask = crate::combat::upper_mask33(rig);
+    let Some(r) = mask.iter().position(|m| *m).filter(|r| *r < base.len() && *r < act.len()) else { return act.to_vec() };
+    let d = glam::Mat4::from_translation((base[r].w_axis - act[r].w_axis).truncate());
+    (0..base.len()).map(|i| if mask.get(i) == Some(&true) { d * act[i] } else { base[i] }).collect()
+}
+
 /// In-game body pose: the playing taunt / compliment blended over `base`. `cancel` (moving / airborne / in a car)
 /// fades it out. None = nothing playing.
-pub(crate) fn game_pose(rig1: &sr_anim::Rig, base: &[glam::Mat4], cancel: bool, dt: f32) -> Option<Vec<glam::Mat4>> {
+pub(crate) fn game_pose(rig1: &sr_anim::Rig, base: &[glam::Mat4], cancel: bool, moving: bool, dt: f32) -> Option<Vec<glam::Mat4>> {
     // QA: STILWATER_PERS159_TRIG=t|c triggers once on the first game frame; STILWATER_PERS159_HOLD=<s> freezes the clip there
     static QA_DONE: AtomicBool = AtomicBool::new(false);
     if on() && !QA_DONE.swap(true, Ordering::Relaxed) && let Ok(v) = std::env::var("STILWATER_PERS159_TRIG") && !v.trim().is_empty() {
         trigger(v.trim().eq_ignore_ascii_case("c"));
     }
+    static PRE188: AtomicBool = AtomicBool::new(false);
+    if on() && emote188_on() && !PRE188.swap(true, Ordering::Relaxed) { let _ = bank(); } // emote188: clips ready before the first press
     let hold: Option<f32> = std::env::var("STILWATER_PERS159_HOLD").ok().and_then(|v| v.trim().parse().ok());
     let mut g = PLAY.lock().unwrap_or_else(|e| e.into_inner());
     let p = g.as_mut()?;
@@ -540,6 +566,9 @@ pub(crate) fn game_pose(rig1: &sr_anim::Rig, base: &[glam::Mat4], cancel: bool, 
     if p.out && p.w <= 0.0 { *g = None; return None; }
     let w = p.w.clamp(0.0, 1.0);
     if pose.len() != base.len() { return Some(pose); }
+    // emote188: on the move the arms and torso act, the legs keep walking (GUESSED)
+    p.mv188 = if moving { (p.mv188 + dt / 0.2).min(1.0) } else { (p.mv188 - dt / 0.2).max(0.0) };
+    let pose = if p.mv188 > 0.0 { crate::entities::blend_global(&pose, &upper188(rig1, base, &pose), p.mv188) } else { pose };
     Some(crate::entities::blend_global(base, &pose, w * w * (3.0 - 2.0 * w)))
 }
 

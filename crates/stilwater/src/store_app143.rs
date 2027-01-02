@@ -244,7 +244,7 @@ impl Stock {
         static S: OnceLock<Option<Arc<Stock>>> = OnceLock::new();
         S.get_or_init(|| {
             let t = std::time::Instant::now();
-            let s = Stock::build(tables).map(Arc::new);
+            let s = Stock::build(tables).map(|mut s| { crate::sr2clothes188::add_to(&mut s); Arc::new(s) }); // sr2clothes188
             match &s {
                 Some(s) => log::info!("app143: {} items, {} stores, {} tabs in {:.2}s", s.items.len(), s.stores.len(), s.tabs.len(), t.elapsed().as_secs_f32()),
                 None => log::warn!("app143: customization tables missing"),
@@ -252,6 +252,13 @@ impl Stock {
             s
         })
         .clone()
+    }
+
+    /// sr2clothes188: one more item, found by name like the retail ones.
+    pub(crate) fn add188(&mut self, it: Item) -> usize {
+        self.by_name.entry(low(&it.name)).or_insert(self.items.len());
+        self.items.push(it);
+        self.items.len() - 1
     }
 
     pub fn find(&self, name: &str) -> Option<usize> {
@@ -265,6 +272,7 @@ impl Stock {
 
     /// Tab of a category: the icon that lists it, else the category itself (hair).
     pub fn tab_key(&self, it: &Item) -> String {
+        if let Some((k, _)) = crate::sr2clothes188::tab(it) { return k; } // sr2clothes188
         if !it.region.is_empty() {
             return REGIONS.iter().find(|(n, _)| n.eq_ignore_ascii_case(&it.region)).map_or(String::new(), |(_, k)| k.to_string());
         }
@@ -276,6 +284,7 @@ impl Stock {
 
     /// Sort key = retail tab order, category order in the tab.
     fn order(&self, it: &Item) -> (usize, usize) {
+        if let Some((_, o)) = crate::sr2clothes188::tab(it) { return o; } // sr2clothes188: after the SR1 tabs
         if let Some(r) = REGIONS.iter().position(|(n, _)| n.eq_ignore_ascii_case(&it.region)) {
             return (r, 0);
         }
@@ -501,6 +510,7 @@ pub fn put_on(s: &Stock, w: &Wardrobe, item: usize, variant: usize, choice: usiz
     let (wear, slot) = c.get(choice.min(c.len().saturating_sub(1)))?.clone();
     let it = &s.items[item];
     let mut t = w.clone();
+    crate::sr2clothes188::clash(&mut t, &slot); // sr2clothes188: suit <-> shirt / pants
     t.worn.insert(slot, Worn { item: it.name.clone(), wear, variant: it.variants.get(variant)?.name.clone() });
     Some(t)
 }

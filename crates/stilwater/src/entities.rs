@@ -53,6 +53,8 @@ pub(crate) struct LoadedChar {
     idle_variants: Vec<sr_anim::Anim>,
     /// perf23: textures already mip-mapped on the loader thread (see `prebuild_textures`).
     pre: Vec<TextureData>,
+    /// sr2clothes188: SR2 clothes of the SR1 male player.
+    sr2: Option<crate::sr2clothes188::Extra>,
 }
 
 impl LoadedChar {
@@ -375,7 +377,7 @@ impl Entities {
                 self.player_global143 = self.pose143.is_some().then(|| self.player_global.clone());
             }
             // pers159: B / N taunt / compliment (SR2 clip retargeted onto the SR1 rig), fades out when moving / airborne / in a car
-            if self.showcase.is_none() && let Some(g) = crate::pers159::game_pose(&body.ch.rig, &self.player_global, speed > 0.6 || !player.grounded() || player.in_vehicle(), dt) {
+            if self.showcase.is_none() && let Some(g) = crate::pers159::game_pose(&body.ch.rig, &self.player_global, (speed > 0.6 && !crate::pers159::emote188_on()) || !player.grounded() || player.in_vehicle(), speed > 0.6, dt) {
                 self.player_global = g;
             }
             self.player_palette = palette_of(body, &self.player_global);
@@ -778,7 +780,8 @@ fn load_all(dir: PathBuf, demo: bool, mut send: impl FnMut(Loaded) -> bool) {
 fn load_look(dir: PathBuf, look: &crate::creator::PlayerLook) -> anyhow::Result<LoadedChar> {
     // creator6: shared assets (loaded once), morphs + head items + hair/eye colour + skin tone
     let t0 = std::time::Instant::now();
-    let (assets, ch, tex) = crate::creator::build_look_in(&dir, look).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let (assets, mut ch, tex) = crate::creator::build_look_in(&dir, look).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let sr2 = crate::sr2clothes188::dress_male(&dir, &mut ch, look);
     let textures = tex.into_iter().map(|t| Rgba { name: t.name, w: t.width, h: t.height, rgba: t.rgba }).collect();
     log::info!("entities: look built in {:.2}s ({})", t0.elapsed().as_secs_f32(), look);
     let mut clips = Vec::new();
@@ -788,7 +791,7 @@ fn load_look(dir: PathBuf, look: &crate::creator::PlayerLook) -> anyhow::Result<
         }
     }
     let creator_idle = assets.anim(crate::creator::CREATOR_IDLE_CLIP).ok();
-    Ok(LoadedChar { preset: "player".to_string(), ch, textures, clips, creator_idle, walk_variants: Vec::new(), idle_variants: Vec::new(), pre: Vec::new() })
+    Ok(LoadedChar { preset: "player".to_string(), ch, textures, clips, creator_idle, walk_variants: Vec::new(), idle_variants: Vec::new(), pre: Vec::new(), sr2 })
 }
 
 pub(crate) fn load_char(assets: &sr_character::Assets, preset: &str) -> anyhow::Result<LoadedChar> {
@@ -818,7 +821,7 @@ pub(crate) fn load_char(assets: &sr_character::Assets, preset: &str) -> anyhow::
     };
     let walk_variants = variants(Locomotion::Walk);
     let idle_variants = variants(Locomotion::Idle);
-    Ok(LoadedChar { preset: preset.to_string(), ch, textures, clips, creator_idle, walk_variants, idle_variants, pre: Vec::new() })
+    Ok(LoadedChar { preset: preset.to_string(), ch, textures, clips, creator_idle, walk_variants, idle_variants, pre: Vec::new(), sr2: None })
 }
 
 pub(crate) fn load_car(packs: &PackSet, name: &str) -> anyhow::Result<LoadedCar> {
@@ -996,6 +999,7 @@ pub(crate) fn upload_char(renderer: &mut Renderer, c: LoadedChar) -> Option<GpuC
             models.push(m);
         }
     }
+    if let Some(x) = c.sr2 { models.extend(crate::sr2clothes188::upload(renderer, x)); } // sr2clothes188
     let all_ms = t147.elapsed().as_secs_f32() * 1000.0;
     if all_ms > 20.0 {
         log::warn!("perf147: upload_char {} took {all_ms:.1} ms (textures {tex_ms:.1}, skinned parts {:.1}, {} parts)", c.preset, all_ms - tex_ms, models.len());
@@ -1017,6 +1021,13 @@ pub(crate) fn upload_char(renderer: &mut Renderer, c: LoadedChar) -> Option<GpuC
     let walk_variants = c.walk_variants.into_iter().map(|a| { let s = speed_of(&a); (a, s) }).filter(|(_, s)| *s > 0.3 && *s < 3.0).collect();
     let idle_variants = c.idle_variants.into_iter().map(|a| (a, 0.0)).collect();
     Some(GpuChar { preset: c.preset, ch: c.ch, models, scalp_hair, clips, creator_idle: c.creator_idle, walk_variants, idle_variants })
+}
+
+/// corpse188: a body without GPU models (tests: poses only).
+#[cfg(test)]
+pub(crate) fn bare_char188(c: LoadedChar) -> GpuChar {
+    let clips = c.clips.into_iter().map(|(s, a)| { let v = a.root_motion_translation.length() / a.duration().max(1e-3); (s, (a, v)) }).collect();
+    GpuChar { preset: c.preset, ch: c.ch, models: Vec::new(), scalp_hair: Vec::new(), clips, creator_idle: None, walk_variants: Vec::new(), idle_variants: Vec::new() }
 }
 
 pub(crate) fn upload_car(renderer: &mut Renderer, c: LoadedCar) -> Option<GpuCar> {

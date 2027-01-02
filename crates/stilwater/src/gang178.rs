@@ -420,7 +420,8 @@ impl Gangs178 {
         let side = q * Vec3::X * if (to - p).dot(q * Vec3::X) > 0.0 { 1.0 } else { -1.0 };
         let from = p + side * (t.car_half_width34(id) + 0.25) + Vec3::Y * 1.05;
         let v = to - from;
-        if phys.raycast_static(from, v.normalize_or_zero(), v.length()).is_some_and(|h| h.distance < v.length() - 0.8) { return; }
+        let slack188 = if crate::los188::on() { 0.05 } else { 0.8 }; // los188
+        if phys.raycast_static(from, v.normalize_or_zero(), v.length()).is_some_and(|h| h.distance < v.length() - slack188) { return; }
         let r = self.rnd();
         let hit = if player.in_vehicle() { r < crate::police::car_hit_chance37(d) } else { r < 0.6 * crate::gang175::hit_chance175(d, speed) };
         if hit && player.in_vehicle() { crate::police::push_car_hit37(to, crate::police::CAR_SHOT_DAMAGE37 * 0.5); }
