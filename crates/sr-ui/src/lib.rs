@@ -42,6 +42,8 @@ pub enum UiMask {
     /// Keep the pie slice `start..end` (`end` may exceed `start` by up to a
     /// full turn).
     Arc { start: f32, end: f32 },
+    /// theme189: no clipping; the quad is added to the picture as light (black = nothing).
+    Add,
 }
 
 impl UiMask {
@@ -51,6 +53,7 @@ impl UiMask {
             UiMask::None => [0.0; 4],
             UiMask::Circle => [1.0, 0.0, 0.0, 0.0],
             UiMask::Arc { start, end } => [2.0, start, end, 0.0],
+            UiMask::Add => [3.0, 0.0, 0.0, 0.0],
         }
     }
 }

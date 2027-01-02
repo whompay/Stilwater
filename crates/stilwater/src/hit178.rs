@@ -11,7 +11,7 @@
 //! Before: 4 clips for everything (the bullet clips on the sides, always the high front / back one) and the victim stood
 //! still: the root motion of the clip was never applied to peds or mission actors.
 //! GUESSED: the step stops at walls / the edge of the ped mesh; X of the clip travel is mirrored (as STEP121).
-//! DEFAULT OFF (never LOOKED in game): STILWATER_HIT178=1 = on.
+//! DEFAULT ON since s190 (looked: punches and sprint bumps, old vs new), STILWATER_HIT178=0 = old.
 
 use glam::{Quat, Vec3};
 use std::cell::RefCell;
@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 
 pub(crate) fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_HIT178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("STILWATER_HIT178").map_or(true, |v| v.trim() != "0"))
 }
 
 /// Slots of [`CLIPS`] / [`PLAYER_KEYS`].
@@ -67,10 +67,10 @@ pub(crate) fn pick(fwd: Vec3, feet: Vec3, from: Vec3, hit_y: Option<f32>, bullet
 /// melee flinch 'high' by side (it stumbles), shouts 'voice - startled line / shout', and 1000 ms later (event 3) stops, looks at
 /// the player's head for 3000 ms and says 'misc - collision with pc'. Walking / jogging into him = only the physical block.
 /// Old: 'react avoid person' + the collision line on every touch (no code path in the exe uses that clip index).
-/// GUESSED: contact distance, he turns his body to look. DEFAULT OFF (never LOOKED in game): STILWATER_BUMP178=1 = on (needs HIT178=1 too).
+/// GUESSED: contact distance, he turns his body to look. DEFAULT ON since s190, STILWATER_BUMP178=0 = old (needs HIT178).
 pub(crate) fn bump_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| on() && std::env::var("STILWATER_BUMP178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| on() && std::env::var("STILWATER_BUMP178").map_or(true, |v| v.trim() != "0"))
 }
 /// Centre distance that counts as touching (player 0.35 + ped 0.30 + a little, GUESSED).
 pub(crate) const BUMP_R: f32 = 0.78;

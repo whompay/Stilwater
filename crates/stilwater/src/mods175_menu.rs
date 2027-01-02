@@ -39,6 +39,7 @@ pub(super) fn main_items() -> Vec<&'static str> {
     if mods175::on() {
         v.insert(2, "MODS");
     }
+    if crate::menu_theme189::enabled() { v.extend([crate::menu_theme189::row(), crate::menu_theme189::ROW_QUIT]); } // theme189
     v
 }
 /// Cursor position of a main menu row.

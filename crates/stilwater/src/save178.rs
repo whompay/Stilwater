@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! ui178 SAVE178: a loaded save gives back everything that was saved. DEFAULT OFF (never run in game yet), STILWATER_SAVE178=1 = on.
+//! ui178 SAVE178: a loaded save gives back everything that was saved. DEFAULT ON since s190 (run in game: load at start, LOAD GAME, quickload inside lc02), STILWATER_SAVE178=0 = old.
 //!
 //! What got lost before:
 //! - a load before the combat tables were ready (LOAD GAME right after the start): the loader then replaced the whole combat state, so
@@ -17,7 +17,7 @@ use crate::savefile::{SaveGame, WeaponState};
 
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_SAVE178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("STILWATER_SAVE178").map_or(true, |v| v.trim() != "0"))
 }
 
 /// The weapons carried now, as saved.

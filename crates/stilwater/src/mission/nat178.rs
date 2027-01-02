@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! mis178 NAT178: story-mission script natives that were silent auto-stubs (census over the 35 mission scripts against the
-//! retail native table; every native below exists in the exe's table, address in the comment). DEFAULT OFF (never run in game): STILWATER_NAT178=1 turns it on.
+//! retail native table; every native below exists in the exe's table, address in the comment). DEFAULT ON since s190 (10 missions played by bot), STILWATER_NAT178=0 = old.
 //!
 //! - Scripted in-world shots: `camera_look_through` (824C8348 -> 82111150), `camera_script_is_finished` (824C83C8),
 //!   `camera_end_script` (824C82F0), `modal_begin/end` (824D3650 / 824D3740), `letterbox_fade_in/out` (824D0E00 / 824D0E60),
@@ -19,7 +19,7 @@ use std::sync::Mutex;
 
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_NAT178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("STILWATER_NAT178").map_or(true, |v| v.trim() != "0"))
 }
 
 /// Retail letterbox fade: 1000 ms (8229AB20: end time = now + 1000).

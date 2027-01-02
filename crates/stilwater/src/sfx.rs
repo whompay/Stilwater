@@ -269,7 +269,10 @@ pub fn radio_station() -> Option<String> { with(|s| s.radio.station_name()).flat
 /// audio33: the station-name HUD line (text, alpha) while it is showing.
 pub fn radio_hud33() -> Option<(String, f32)> { if !audio33_on() { return None; } with(|s| s.radio.hud_line()).flatten() }
 
-struct Music { list: Vec<String>, idx: usize, voice: Option<VoiceId>, want: bool, next: Option<usize> }
+/// theme189: GUESSED: music.xtbl volume 0.25 -> about as loud as SR1's menu songs.
+const SR2_MENU_GAIN189: f32 = 2.2;
+
+struct Music { list: Vec<String>, idx: usize, voice: Option<VoiceId>, want: bool, next: Option<usize>, sr2: bool, songs189: Option<Option<crate::menu_theme189::Songs>> } // theme189
 
 struct EngineState { car: String, layers: Vec<(String, Vec<(f32, f32, f32)>, Option<VoiceId>)>, rpm: f32, started: bool }
 struct AmbBed { cue: String, voice: Option<VoiceId> }
@@ -319,7 +322,7 @@ impl Sfx {
         let mut s = Self {
             out, tx, rx, cache: HashMap::new(), pending: HashSet::new(), failed: HashSet::new(), queued: Vec::new(), tables: None,
             rng: 0x9E37_79B9_7F4A_7C15 ^ std::process::id() as u64, triggered: 0, last_log: Instant::now(), last_counts: (0, 0, 0, 0),
-            music: Music { list: Vec::new(), idx: 0, voice: None, want: false, next: None }, stage: "", engine: None, skid: None, horn: None, paused29: false, amb: Vec::new(), amb_t: 0.0,
+            music: Music { list: Vec::new(), idx: 0, voice: None, want: false, next: None, sr2: false, songs189: None }, stage: "", engine: None, skid: None, horn: None, paused29: false, amb: Vec::new(), amb_t: 0.0,
             step_dist: 0.0, step_left: false, was_grounded: true, air_time: 0.0, last_car: None, last_play: HashMap::new(), state: String::new(), mp3: sfx_mp3_180::Mp3Rt::new(dir.clone()), radio: sfx_radio::RadioRt::new(dir), later: Vec::new(), engine_at: None,
             amb_rt: sfx_amb::AmbRt::default(), // amb19
             focus: [1.0; 3], // scene23
@@ -511,6 +514,12 @@ impl Sfx {
             self.music.want = want;
             if !want { if let Some(v) = self.music.voice.take() { self.out.fade_out(v, 1.5); } }
         }
+        let sr2 = crate::menu_theme189::on(); // theme189: the theme's own songs
+        if sr2 != self.music.sr2 {
+            self.music.sr2 = sr2;
+            if let Some(v) = self.music.voice.take() { self.out.fade_out(v, 1.0); }
+        }
+        if want && sr2 && self.music_sr2_189() { return; }
         if !want || self.music.list.is_empty() { return; }
         if let Some(v) = self.music.voice { if self.out.is_active(v) { return; } self.music.voice = None; self.music.idx = self.music.next.take().unwrap_or((self.music.idx + 1) % self.music.list.len()); }
         let cue = self.music.list[self.music.idx].clone();
@@ -520,6 +529,7 @@ impl Sfx {
             self.music.voice = self.cache.remove(&cue.to_ascii_uppercase()).and_then(|l| {
                 let vol = 0.8 * l.gain * l.params.vol;
                 let c = l.clips.into_iter().next()?;
+                log::info!("theme189: SR1 menu song level {:.3}", vol * (c.pcm.iter().step_by(64).map(|&v| (f64::from(v) / 32768.0).powi(2)).sum::<f64>() / (c.pcm.len() / 64).max(1) as f64).sqrt() as f32);
                 let spec = VoiceSpec { pcm: c.pcm, sample_rate: c.sample_rate, volume: vol, pan: 0.0, position: None, loop_start: 0, loop_end: None, pitch: 1.0 };
                 self.out.play_ex(spec, VoiceOpts { bus: Bus::Music, min_dist: 0.0, max_dist: 0.0 }).ok()
             });
@@ -532,6 +542,22 @@ impl Sfx {
             let next = self.music.list[ni].clone();
             self.request(&next);
         }
+    }
+
+    /// theme189: SR2's SYS_FE_MUSIC. False = it cannot be played (then SR1's list goes on).
+    fn music_sr2_189(&mut self) -> bool {
+        let r = self.rand();
+        let Some(songs) = self.music.songs189.get_or_insert_with(crate::menu_theme189::Songs::open) else { return false };
+        if songs.broken() { return false; }
+        if let Some(v) = self.music.voice { if self.out.is_active(v) { return true; } self.music.voice = None; }
+        if let Some((name, c)) = songs.next(r) {
+            let volume = (songs.volume * SR2_MENU_GAIN189).min(1.0);
+            let rms = (c.pcm.iter().step_by(64).map(|&v| (f64::from(v) / 32768.0).powi(2)).sum::<f64>() / (c.pcm.len() / 64).max(1) as f64).sqrt();
+            let spec = VoiceSpec { pcm: c.pcm, sample_rate: c.sample_rate, volume, pan: 0.0, position: None, loop_start: 0, loop_end: None, pitch: 1.0 };
+            self.music.voice = self.out.play_ex(spec, VoiceOpts { bus: Bus::Music, min_dist: 0.0, max_dist: 0.0 }).ok();
+            log::info!("theme189: menu song {name} -> {:?}, volume {volume:.2}, level {:.3}", self.music.voice, rms as f32 * volume);
+        }
+        true
     }
 
     // ---- footsteps / jump / land (Movement bank) ----

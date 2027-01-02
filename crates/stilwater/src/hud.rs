@@ -53,10 +53,10 @@ fn ammo122_on() -> bool {
     *ON.get_or_init(|| std::env::var("STILWATER_AMMO122").map_or(true, |v| v.trim() != "0"))
 }
 
-/// ui178 #103: DEFAULT OFF (never looked at in game), STILWATER_AMMO178=1 = on, off = old (rounds beside the disc in place of the respect multiplier).
+/// ui178 #103: DEFAULT ON since s190 (looked at in game), STILWATER_AMMO178=0 = old (rounds beside the disc in place of the respect multiplier).
 fn ammo178_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_AMMO178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("STILWATER_AMMO178").map_or(true, |v| v.trim() != "0"))
 }
 
 fn cash120_on() -> bool {

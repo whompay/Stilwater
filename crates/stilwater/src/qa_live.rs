@@ -379,6 +379,19 @@ impl Live {
             let ph = player.physics();
             let sp = ph.vehicle_ids().filter_map(|v| ph.vehicle(v)).min_by(|a, b| a.sim.position.distance_squared(me).total_cmp(&b.sim.position.distance_squared(me))).map_or(0.0, |c| c.sim.velocity.length());
             let vmax: f32 = std::env::var("STILWATER_QA147_V").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1.0e9);
+            // s190: STILWATER_QA190_KEYS="2.5-6:w,6-8:wa_" holds those keys in those seconds instead of the plain W (_ = Space handbrake), logs speed / heading
+            if let Ok(list) = std::env::var("STILWATER_QA190_KEYS") {
+                keys.remove(&KeyCode::Space);
+                for (r, ks) in list.split(',').filter_map(|e| e.split_once(':')) {
+                    let Some((x, y)) = r.split_once('-').and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?))) else { continue };
+                    if !(x..y).contains(&t) || !player.in_vehicle() { continue; }
+                    for c in ks.chars() { keys.insert(match c { 'w' => KeyCode::KeyW, 'a' => KeyCode::KeyA, 's' => KeyCode::KeyS, 'd' => KeyCode::KeyD, _ => KeyCode::Space }); }
+                }
+                if (t * 4.0).floor() != (before * 4.0).floor() && let Some(c) = ph.vehicle_ids().filter_map(|v| ph.vehicle(v)).min_by(|a, b| a.sim.position.distance_squared(me).total_cmp(&b.sim.position.distance_squared(me))) {
+                    let (f, r) = (c.sim.rotation * glam::Vec3::Z, c.sim.rotation * glam::Vec3::X);
+                    log::info!("drive190 qa: t {t:.2} kmh {:.0} slip {:.0} deg yaw {:.0} turn {:.0} deg/s up {:.2} pos {:.1}", sp * 3.6, c.sim.velocity.dot(r).atan2(c.sim.velocity.dot(f)).to_degrees(), f.x.atan2(f.z).to_degrees(), c.sim.angular_velocity.y.to_degrees(), (c.sim.rotation * glam::Vec3::Y).y, c.sim.position);
+                }
+            } else
             if t >= 2.5 && player.in_vehicle() && sp < vmax { keys.insert(KeyCode::KeyW); }
             if let Some(b) = std::env::var("STILWATER_QA147_BACK").ok().and_then(|v| v.trim().parse::<f32>().ok()) && before < b && t >= b { camera.yaw_deg = (camera.yaw_deg + 180.0).rem_euclid(360.0); log::info!("drive147 qa: look back at {t:.1} speed {sp:.1}"); }
         } else if std::env::var("STILWATER_QA_ROUTE").is_ok_and(|v| v.trim() == "enter147") {

@@ -4,7 +4,7 @@
 //! weighted pick from the character's rank firearms (the table the street drops already use). From weapons.xtbl: model,
 //! magazine, refire delay, damage relation, pellets, AI range, NPC fire cue, projectile + explosion of the rocket launcher.
 //! GUESSED: burst lengths, pauses, hit chance (the engine's old distance rule), damage scale (glock = the old damage).
-//! DEFAULT OFF (never run in game): STILWATER_NPCGUN178=1 turns it on.
+//! DEFAULT ON since s190 (10 missions played by bot), STILWATER_NPCGUN178=0 = old.
 
 use sr_gameplay::Weapon;
 use std::collections::HashMap;
@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_NPCGUN178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("STILWATER_NPCGUN178").map_or(true, |v| v.trim() != "0"))
 }
 
 /// Which GML1 clip set the gun is held with.

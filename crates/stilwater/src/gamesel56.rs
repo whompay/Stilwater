@@ -349,7 +349,7 @@ impl Running {
                 if code == KeyCode::Escape && !self.frontend.open() { self.frontend.pause(); continue; }
                 let a = self.frontend.key(mk);
                 let packs = self.cs_packs.clone();
-                self.menu_action(a, packs.as_deref());
+                if self.menu_action(a, packs.as_deref()) { log::info!("theme189 QA: the menu quits the game"); self.flow_done = true; }
             }
         }
     }

@@ -228,7 +228,7 @@ impl Saves {
     /// Restore `g` (returns the time of day to set, hours).
     pub fn apply(&mut self, g: &SaveGame, player: &mut Player, camera: &mut FlyCamera, combat: &mut Combat, shops: &mut Shops) -> f32 {
         let [x, y, z] = g.player.position;
-        crate::mission::Mission::teleport(player, camera, Vec3::new(x, y, z), g.player.yaw);
+        crate::mission::Mission::teleport(player, camera, Vec3::new(x, y, z), if crate::save178::on() { -g.player.yaw } else { g.player.yaw }); // save190: `facing()` is the camera yaw, teleport takes the opposite sign; before, a load turned the player the mirrored way
         let now = combat.ctl.now;
         for f in sr_gameplay::Faction::ALL {
             combat.ctl.notoriety.reset(f, now);

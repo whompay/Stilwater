@@ -315,10 +315,10 @@ pub(crate) fn bark128_on() -> bool {
 const TAUNT128: (f32, f32) = (6.0, 11.0);
 /// gang178 BARK178 (#79): retail's attack line is said ONCE per man (sub_8221BC80 sets a flag on him when it was said and returns at once
 /// while it is set; VERIFIED), the 'group' line when another of his team is within 10 m, else the 'solo' line; plus the reload line. Ours
-/// repeated it every 6-11 s per man (GUESSED, too chatty). Not run in game yet: default OFF, STILWATER_BARK178=1 to try.
+/// repeated it every 6-11 s per man (GUESSED, too chatty). Default ON since s190 (heard in the log of a street attack), STILWATER_BARK178=0 = old.
 pub(crate) fn bark178_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_BARK178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("STILWATER_BARK178").map_or(true, |v| v.trim() != "0"))
 }
 thread_local! {
     /// gang178: actors that reload now; the ones that did last frame

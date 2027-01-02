@@ -60,7 +60,7 @@ fn shade(i: VsOut, texel: vec4<f32>) -> vec4<f32> {
         let d = length(i.local);
         let w = max(fwidth(d), 1e-4);
         c.a = c.a * clamp((1.0 - d) / w, 0.0, 1.0);
-    } else if mode > 1.5 {
+    } else if mode > 1.5 && mode < 2.5 {
         // Pie slice, angles clockwise from up (y grows downwards).
         var a = atan2(i.local.x, -i.local.y);
         if a < 0.0 {
@@ -74,13 +74,19 @@ fn shade(i: VsOut, texel: vec4<f32>) -> vec4<f32> {
     return c;
 }
 
+// theme189: the blend unit does `colour + target * (1 - alpha)`. Straight alpha = colour * alpha; an additive quad
+// (mask mode 3) leaves the target as it is and only adds its light.
+fn blended(i: VsOut, c: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(c.rgb * c.a, select(c.a, 0.0, i.mask.x > 2.5));
+}
+
 @fragment
 fn fs_overlay(i: VsOut) -> @location(0) vec4<f32> {
     let c = shade(i, textureSample(ui_tex, ui_samp, i.uv));
     if c.a <= 0.002 {
         discard;
     }
-    return c;
+    return blended(i, c);
 }
 
 // sr2pcrui60: gamma-space variant (retail D3D9 UI blending). Drawn on a NON-sRGB view of the
@@ -106,5 +112,5 @@ fn fs_overlay_g(i: VsOut) -> @location(0) vec4<f32> {
     if c.a <= 0.002 {
         discard;
     }
-    return c;
+    return blended(i, c);
 }

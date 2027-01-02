@@ -310,6 +310,7 @@ impl Options {
                 "ambience" => o.ambience = f.unwrap_or(0.8).clamp(0.0, 1.0),
                 "radio_on_entry" => o.radio_on_entry = b,
                 "vibration" => o.vibration = b,
+                "menu_theme" => crate::menu_theme189::parse(v), // theme189
                 "key_aim" => crate::gunwhip121::set_aim_key(v), // play121 GUNWHIP121: aim binding (default Z)
                 "resolution" => o.resolution = f.map(|v| v as i32).unwrap_or(0).clamp(0, RESOLUTION_LABELS.len() as i32 - 1) as u8, // gfx53: 6 presets
                 _ if crate::tweak70::parse_kv(k, v) => {} // settings70: tw_<key> (tweak70 registry)
@@ -349,6 +350,7 @@ impl Options {
             b(self.vibration),
             self.resolution
         ) + &format!("key_aim={}\n", crate::gunwhip121::aim_key_name()) // play121 GUNWHIP121
+            + &if crate::menu_theme189::enabled() { crate::menu_theme189::save_line() } else { String::new() } // theme189
             + &self.gfx.save_lines() + &crate::tweak70::save_lines(); // gfx53 // settings70: + tw_ keys
         if let Err(e) = std::fs::write(Self::path(), text) {
             log::warn!("options: save failed: {e}");
@@ -706,6 +708,15 @@ struct MenuFont {
     cap_h: f32,
 }
 
+/// theme189: the SR2 menu (made when it is first shown), its font and highlight for the other screens.
+#[derive(Default)]
+struct Theme189 {
+    menu: Option<crate::menu_theme189::Menu>,
+    font: Option<std::rc::Rc<MenuFont>>,
+    glow: Option<[(String, [f32; 4]); 2]>, // middle, left side
+    failed: bool,
+}
+
 pub struct Frontend {
     pub screen: Screen,
     pub options: Options,
@@ -773,6 +784,7 @@ pub struct Frontend {
     tw_page: usize,
     /// fxmenu64: main-menu VISUALS edits Saints Row 2's look ("Look For" row).
     gfx_look_sr2: bool,
+    theme189: RefCell<Theme189>, // theme189: SR2 look of the main menu
     mods: mods175_menu::ModsUi, // mods175
     mp3: pause_menu::mp3menu180::Mp3Ui, // play180
     mp3_shot: Option<Vec<usize>>,
@@ -822,6 +834,7 @@ impl Frontend {
             gfx_page: 0, // gfxmenu64
             tw_page: 0, // settings70
             gfx_look_sr2: false, // fxmenu64
+            theme189: Default::default(), // theme189
             mods: Default::default(), // mods175
             mp3: Default::default(), // play180
             mp3_shot: None,
@@ -1051,6 +1064,7 @@ impl Frontend {
         self.map_tick(dt); // pause28: pause map pan / zoom
         self.mods_tick(dt); // mods175
         self.mp3_tick(dt); // play180
+        if !self.booting() { self.theme_tick189(dt); } // theme189
         // front14: boot logos precede the legal screen (its timer starts after them).
         if let Some(b) = self.boot.as_mut() {
             if b.tick(dt) {
@@ -1489,6 +1503,8 @@ impl Frontend {
                     let d = if matches!(k, MenuKey::Left | MenuKey::PageLeft) { -1 } else { 1 };
                     if self.screen.is_options() {
                         self.adjust(self.cursor, d);
+                    } else if self.screen == Screen::Main && !self.game_sel && self.rows().get(self.cursor).is_some_and(|r| r.label.starts_with("THEME: ")) {
+                        self.theme_switch189(); // theme189
                     }
                     Action::None
                 }
@@ -1593,6 +1609,14 @@ impl Frontend {
             }
             Screen::Main if r.label == "MODS" => { // mods175
                 self.mods_open();
+                Action::None
+            }
+            Screen::Main if r.label == crate::menu_theme189::ROW_SR1 || r.label == crate::menu_theme189::ROW_SR2 => { // theme189
+                self.theme_switch189();
+                Action::None
+            }
+            Screen::Main if r.label == crate::menu_theme189::ROW_QUIT => { // theme189
+                self.dialog = Some(Dialog::confirm(DialogKind::QuitDesktop, QUIT_DEMO_TEXT));
                 Action::None
             }
             Screen::Main => match MAIN_ITEMS.iter().position(|l| *l == r.label).unwrap_or(row) { // mods175: retail index of the row
@@ -1964,13 +1988,15 @@ struct Painter<'a> {
     w: f32,
     h: f32,
     font: Option<&'a MenuFont>,
+    /// theme189: SR2 theme: glow pictures (middle, side) in place of the gold bar, yellow instead of black on it.
+    glow: Option<&'a [(String, [f32; 4]); 2]>,
 }
 
 impl<'a> Painter<'a> {
     fn new(width: u32, height: u32, font: Option<&'a MenuFont>) -> Self {
         let (w, h) = (width as f32, height as f32);
         let s = (h / 1080.0).min(w / 1920.0 * 1.0e9).max(1.0e-3);
-        Self { q: Vec::new(), hits: Vec::new(), s, ox: (w - 1920.0 * s) * 0.5, w, h, font }
+        Self { q: Vec::new(), hits: Vec::new(), s, ox: (w - 1920.0 * s) * 0.5, w, h, font, glow: None }
     }
     fn x(&self, x: f32) -> f32 {
         self.ox + x * self.s
@@ -2040,6 +2066,11 @@ impl<'a> Painter<'a> {
     /// Text with its capitals centred on `cy`; align -1 left, 0 centre, 1 right.
     fn text(&mut self, t: &str, x: f32, cy: f32, cap: f32, c: [f32; 4], align: i32) {
         let Some(f) = self.font else { return };
+        let c = match self.glow { // theme189: the SR2 menu's colours
+            Some(_) if c[..3] == [0.0; 3] => { let y = crate::menu_theme189::YELLOW; [y[0], y[1], y[2], c[3]] }
+            Some(_) if c == ITEM_GREY => [0.6314, 0.6314, 0.634, 1.0],
+            _ => c,
+        };
         let k = self.scale(cap);
         let wpx = f.atlas.font.measure(t) * k;
         let x0 = self.x(x) - wpx * (align + 1) as f32 * 0.5;
@@ -2049,6 +2080,15 @@ impl<'a> Painter<'a> {
     }
     /// The retail selection bar: horizontal gold gradient.
     fn gold_bar(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        if let Some([mid, side]) = self.glow { // theme189: main_menu.vint_doc item_glow
+            let c = [0.898, 0.749, 0.051, 0.35];
+            let e = (h * 1.1).min(w * 0.3);
+            let (y, h) = (y - h * 0.25, h * 1.5);
+            self.tex(&side.0, x, y, e, h, side.1, false, false, c);
+            self.tex(&mid.0, x + e, y, w - 2.0 * e, h, mid.1, false, false, c);
+            self.tex(&side.0, x + w - e, y, e, h, side.1, true, false, c);
+            return;
+        }
         const N: usize = 24;
         for i in 0..N {
             let t = (i as f32 + 0.5) / N as f32;
@@ -2063,8 +2103,23 @@ impl<'a> Painter<'a> {
 impl Frontend {
     /// Overlay quads for the current screen (empty in game).
     pub fn quads(&self, font: Option<&FontAtlas>, width: u32, height: u32) -> Vec<UiQuad> {
-        let mut p = Painter::new(width, height, self.font.as_ref());
+        let mut th = self.theme189.borrow_mut(); // theme189
+        let th = &mut *th;
+        let sr2 = self.themed189() && th.menu.is_some();
+        let font189 = th.font.clone().filter(|_| sr2);
+        let mut p = Painter::new(width, height, font189.as_deref().or(self.font.as_ref()));
+        let mut rows189 = Vec::new();
+        if sr2 && let Some(m) = th.menu.as_mut() {
+            let main = self.screen == Screen::Main;
+            let rows = main.then(|| (self.rows().into_iter().map(|r| r.label).collect(), self.cursor));
+            rows189 = m.draw(rows, &mut p.q, p.w, p.h);
+            p.glow = th.glow.as_ref();
+        }
         match self.screen {
+            Screen::Main if sr2 => { // theme189: the rows are in the retail document
+                for (i, r) in rows189.into_iter().enumerate() { p.hits.push((r, Hit::Row(i))); }
+                if let Some((m, _)) = &self.toast { p.text(m, 960.0, 960.0, 19.0, LIGHT, 0); }
+            }
             Screen::InGame => {}
             Screen::Legal => {
                 if self.have_legal {
@@ -2130,7 +2185,50 @@ impl Frontend {
         q
     }
 
+    /// theme189: this screen shows the SR2 theme.
+    fn themed189(&self) -> bool { crate::menu_theme189::on() && self.wants_menu_movie() && !self.booting() }
+
+    /// theme189: THEME row.
+    fn theme_switch189(&mut self) {
+        if !crate::menu_theme189::have_sr2() {
+            let mut d = Dialog::notice(SR2_MISSING_TEXT);
+            d.title = "SAINTS ROW 2";
+            self.dialog = Some(d);
+            return;
+        }
+        crate::menu_theme189::toggle();
+        *self.theme189.borrow_mut() = Theme189::default(); // the SR2 menu comes in with its animation every time
+        self.options.save();
+    }
+
+    fn theme_tick189(&mut self, dt: f32) {
+        if !self.themed189() { return; }
+        let sub = self.screen != Screen::Main;
+        let th = self.theme189.get_mut();
+        if th.menu.is_none() && !th.failed {
+            th.menu = crate::menu_theme189::Menu::open();
+            th.failed = th.menu.is_none();
+            if let Some(m) = th.menu.as_mut() {
+                th.font = m.font().map(|(atlas, cap_top, cap_h)| std::rc::Rc::new(MenuFont { atlas, cap_top, cap_h }));
+                th.glow = m.picture(crate::menu_theme189::GLOW_MID).zip(m.picture(crate::menu_theme189::GLOW_SIDE)).map(|(a, b)| [a, b]);
+            }
+        }
+        if let Some(m) = th.menu.as_mut() { m.tick(dt.min(0.1), sub); }
+    }
+
+    /// theme189: new pictures of the SR2 menu to the GPU (after `quads`, every frame: it also picks the SR2 blending).
+    pub fn theme_upload189(&mut self, renderer: &mut sr_render::Renderer) {
+        if self.themed189() && let Some(m) = self.theme189.get_mut().menu.as_mut() { m.upload(renderer); }
+    }
+
+    /// theme189: screenshots: the menu after its opening animation.
+    pub fn theme_settle189(&mut self, renderer: &mut sr_render::Renderer) {
+        let (w, h) = renderer.size();
+        for _ in 0..60 { self.theme_tick189(0.05); if self.themed189() { self.quads(None, w, h); } }
+    }
+
     fn logo(&self, p: &mut Painter) {
+        if p.glow.is_some() { return; } // theme189: in the SR2 document
         if self.have_logo {
             // Capture: white letters x 692..1238, y 230..372 (logo rect fitted to them).
             p.tex(LOGO_TEXTURE, 395.0, 198.0, 1130.0, 219.0, atlas(5.0, 2.0, 631.0, 122.0), false, false, WHITE);
@@ -2144,7 +2242,7 @@ impl Frontend {
     /// by template matching against real_main_menu_1080.png (scale 1.5 of the
     /// 640-wide atlas dump, same as the fleur dividers below).
     fn ornaments(&self, p: &mut Painter, top: f32, bottom: f32) {
-        if !self.have_logo {
+        if !self.have_logo || p.glow.is_some() { // theme189
             return;
         }
         let _ = bottom;
@@ -2159,7 +2257,7 @@ impl Frontend {
     /// edges (hud_sheet_16 piece 3,24 256x34; bottom one flipped vertically).
     /// Matched to the capture: x 768..1150, y top-33 and bottom-16.
     fn ornaments_over(&self, p: &mut Painter, top: f32, bottom: f32) {
-        if !self.have_orn {
+        if !self.have_orn || p.glow.is_some() { // theme189
             return;
         }
         let c = [1.0, 1.0, 1.0, 1.0];
@@ -2252,7 +2350,7 @@ impl Frontend {
                 RowKind::Slider(v) => {
                     let (tx, tw) = (right - 240.0, 240.0);
                     let track = if sel { [0.0, 0.0, 0.0, 0.35] } else { [0.18, 0.18, 0.18, 1.0] };
-                    let fill = if sel { BLACK } else { ITEM_GREY };
+                    let fill = if sel && p.glow.is_some() { crate::menu_theme189::YELLOW } else if sel { BLACK } else { ITEM_GREY }; // theme189
                     p.rect(tx, c - 4.0, tw, 10.0, track);
                     p.rect(tx, c - 4.0, tw * v.clamp(0.0, 1.0), 10.0, fill);
                     p.hit(tx - 20.0, c - 20.0, tw * 0.5 + 20.0, 40.0, Hit::Step(i, -1));

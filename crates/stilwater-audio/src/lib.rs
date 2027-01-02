@@ -5,6 +5,8 @@ mod mixer;
 mod sounds;
 mod wasapi;
 #[cfg(all(windows, feature = "ffmpeg"))]
+pub mod bink_ff; // theme189: SR2 menu movies
+#[cfg(all(windows, feature = "ffmpeg"))]
 pub mod xma_ff; // verify9
 #[cfg(all(windows, feature = "ffmpeg"))]
 pub mod xwma_ff; // sr2audio57: SR2 PC xWMA voice

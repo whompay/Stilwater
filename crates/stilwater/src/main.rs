@@ -153,6 +153,7 @@ mod cam37_live; // qa37: STILWATER_CAM37_LIVE camera vs parked car check
 mod veh27_live; // veh27: STILWATER_VEH27_LIVE scripted enter/exit check
 mod sfx_live; // audio14: --audio-live scripted live audio check
 mod audio; // verify9: sound output (cutscene10: enabled)
+mod menu_theme189; // theme189: SR1 / SR2 look and music of the main menu
 mod menu_movie; // menu11: retail main-menu backdrop movie (baked SR_nite_01.bik)
 mod boot_logos; // front14: retail THQ + Volition boot logo movies
 mod doors; // doors25: openable world doors
@@ -1183,7 +1184,9 @@ fn screenshot(args: &Args, assets: Arc<Assets>, out: &Path) -> Result<()> {
     hud_layer.update(&mut renderer, &world, 0.0, hud_pos, cam.yaw_deg, hud_mode, args.time);
     if let Some(f) = front.as_mut() {
         let (w, h) = renderer.size();
+        f.theme_settle189(&mut renderer); // theme189
         let mut quads = f.quads(hud_layer.hud.font_big.as_ref(), w, h); // adopt1
+        f.theme_upload189(&mut renderer); // theme189
         if f.wants_menu_movie() {
             menu_movie::Backdrop::default().draw(&mut renderer, &mut quads, true); // menu11: backdrop movie
         }

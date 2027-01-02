@@ -11,7 +11,7 @@
 //! transform rules (child pos = parent pos + parent scale * anchor; content at pos + scale * offset;
 //! offset never moves children), tween property names (loop_mode, max_loops, start/end_value_type).
 //! GUESSED: font name mapping (header_* -> fnt_head_n, thin*/body* -> fnt_body_n), the 0xeb591915
-//! flag = tile/crop (source_se cuts/repeats the image), additive_alpha drawn as normal alpha.
+//! flag = tile/crop (source_se cuts/repeats the image), additive_alpha = light added to the picture (theme189; was: normal alpha).
 
 use mlua::{Lua, MultiValue, Value};
 use sr_formats::sr2_tables::Sr2Install;
@@ -58,6 +58,7 @@ pub mod p {
     pub const AUTO_OFFSET: u32 = vcrc("auto_offset");
     pub const CLIP_SIZE: u32 = vcrc("clip_size");
     pub const CLIP_ENABLED: u32 = vcrc("clip_enabled");
+    pub const BLEND189: u32 = 0xc229_df54; // theme189: GUESSED name; "additive_alpha" on glints
     pub const RENDER_MODE: u32 = vcrc("render_mode");
     pub const TILE: u32 = 0xeb59_1915; // GUESSED name; 1 on bitmaps whose source_se crops/repeats
     // animation / tween
@@ -317,7 +318,7 @@ pub struct DataItem {
 
 pub type UiRc = Rc<RefCell<Ui>>;
 
-const TEX_PREFIX: &str = "sr2ui:";
+pub(crate) const TEX_PREFIX: &str = "sr2ui:";
 
 impl Ui {
     pub fn new(inst: Arc<Sr2Install>) -> Ui {
@@ -860,6 +861,8 @@ impl Ui {
         // No static vint_doc object asks for more than its image (checked pcr01 + menu_base).
         let tile = if tile && pcrui60_on() { src = [src[0].min(img.rect[2]), src[1].min(img.rect[3])]; false } else { tile };
         let crop = o.get(p::TILE).is_some_and(PV::truthy) && pcrui60_on();
+        let add = o.get(p::BLEND189).and_then(PV::s) == Some("additive_alpha") && crate::menu_theme189::enabled(); // theme189
+        let n189 = out.len();
         let rot = o.f(p::ROTATION, 0.0);
         // tiles along each axis: (local start, length, uv fraction)
         let split = |n: f32, img_n: f32| -> Vec<(f32, f32, f32)> {
@@ -885,6 +888,7 @@ impl Ui {
                 if DUMP60.with(|d| d.get()) { log::info!("pcrui60 dump {} img {} rect [{xa:.0} {ya:.0} {xb:.0} {yb:.0}] rot {rot:.2} rgba {colour:?} clip {clip:?}", o.name, name); } // sr2pcrui60
             }
         }
+        if add { for q in &mut out[n189..] { q.mask = sr_ui::UiMask::Add; } } // theme189
     }
 
     /// prompt95: widths (font units) of the inline key images in `txt`, drawn K95H line heights tall at their sheet aspect.

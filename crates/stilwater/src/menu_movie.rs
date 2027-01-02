@@ -208,6 +208,45 @@ impl MenuMovie {
         Ok(Self { width: w, height: h, fps, rx, started, last: None, have_frame: false, texture, ended: false, pending: None, uploaded: false, up_at: started, shown: 0 })
     }
 
+    /// theme189: Bink movies one after the other, forever (Saints Row 2's menu backdrops), decoded while they play.
+    pub fn open_bink(paths: Vec<PathBuf>, texture: &'static str) -> Result<Self, String> {
+        use stilwater_audio::bink_ff::BinkVideo;
+        let mut first = Some(BinkVideo::open(paths.first().ok_or("no movies")?)?);
+        let (w, h, fps) = first.as_ref().map(|b| (b.info.width, b.info.height, b.info.fps)).ok_or("no movie")?;
+        let (tx, rx) = mpsc::sync_channel::<DecodedFrame>(8);
+        let started = Instant::now();
+        let mut movie = first.take().ok_or("no movie")?;
+        std::thread::Builder::new().name("menu-movie".into()).spawn(move || {
+            let (mut yuv, mut number, mut at, mut bad) = (Vec::new(), 0u64, 0usize, 0usize);
+            loop {
+                match movie.next_frame(&mut yuv) {
+                    Ok(true) => {
+                        bad = 0;
+                        let mut rgba = vec![0u8; w as usize * h as usize * 4];
+                        yuv_to_rgba(&yuv, w as usize, h as usize, &mut rgba);
+                        if tx.send(DecodedFrame { number, rgba }).is_err() { return; } // blocks while 8 frames wait
+                        number += 1;
+                        continue;
+                    }
+                    Ok(false) => {}
+                    Err(e) => { bad += 1; log::warn!("menu_movie: {e}"); }
+                }
+                // the next movie of the same size
+                loop {
+                    if bad > paths.len() { return; }
+                    at = (at + 1) % paths.len();
+                    match BinkVideo::open(&paths[at]) {
+                        Ok(m) if (m.info.width, m.info.height) == (w, h) => { movie = m; break; }
+                        Ok(_) => bad += 1,
+                        Err(e) => { bad += 1; log::warn!("menu_movie: {e}"); }
+                    }
+                }
+            }
+        }).map_err(|e| e.to_string())?;
+        log::info!("theme189: menu movies {w}x{h} @{fps} fps");
+        Ok(Self { width: w, height: h, fps, rx, started, last: None, have_frame: false, texture, ended: false, pending: None, uploaded: false, up_at: started, shown: 0 })
+    }
+
     /// Uploads the newest decoded frame; true once a frame is on the GPU.
     pub fn upload_latest(&mut self, renderer: &mut Renderer) -> bool {
         // s15-bink_bg: present the newest frame whose timestamp has arrived;
@@ -337,6 +376,7 @@ pub struct Backdrop {
     movie: Option<MenuMovie>,
     tried: bool,
     last_draw: Option<Instant>, // menu88: previous draw (gap -> clock pause)
+    sr2: bool, // theme189: the open movie belongs to the SR2 theme
     stat: Option<(Instant, u64, u32)>, // menu88: stats window (start, first shown frame, draws)
 }
 
@@ -344,6 +384,14 @@ impl Backdrop {
     /// Uploads the newest frame and prepends the movie quad to `quads`. Returns false (and leaves
     /// `quads` alone) when no cache exists, so the 3D church backdrop stays the fallback.
     pub fn draw(&mut self, renderer: &mut Renderer, quads: &mut Vec<sr_render::sr_ui::UiQuad>, wait: bool) -> bool {
+        let sr2 = crate::menu_theme189::on(); // theme189
+        if sr2 != self.sr2 { self.reset("menu theme"); self.sr2 = sr2; }
+        if !self.tried && sr2 {
+            match MenuMovie::open_bink(crate::menu_theme189::movies(), "theme189_movie") {
+                Ok(m) => { self.movie = Some(m); self.tried = true; }
+                Err(e) => log::warn!("menu_movie: SR2 backdrop: {e}"),
+            }
+        }
         if !self.tried {
             self.tried = true;
             match find_cache() {

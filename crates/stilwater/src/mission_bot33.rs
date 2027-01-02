@@ -2172,7 +2172,7 @@ fn next_target(script: &crate::mission::script::MissionScript, defs: &crate::mis
     let near_trigger = |visited: &mut HashSet<String>, r: f32, skip_sphere: bool| -> Option<Vec3> {
         let mut best: Option<(f32, String, Vec3)> = None;
         for (n, t) in &defs.triggers {
-            if visited.contains(n) || !script.trigger_enabled(n) || n.contains("leave") || n.contains("gun_store") { continue; }
+            if visited.contains(n) || !script.trigger_enabled(n) || n.contains("leave") || n == "vk09_penthouse_street" /* s190: only starts car chatter, led the bot 100 m away from the elevator guards */ || n.contains("gun_store") { continue; }
             if skip_sphere && matches!(t.shape, crate::mission::defs::Shape::Sphere(_)) { continue; }
             let Some(c) = defs.trigger_center(t) else { continue };
             let d = (c - player).length();

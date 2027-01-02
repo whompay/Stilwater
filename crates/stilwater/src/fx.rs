@@ -1070,16 +1070,15 @@ impl Fx {
 // ds_smoke_light_haze (4.8 + 6 / s, 1.40 / 2.01) and ds_smk_vol_gray01 (12 / s, 1.95, 0.67 s, 1.81 m/s); fire = ds_fire04, ds_fire_haze,
 // two animated fire_a.mov cards (drawn with ds_fire04 here), sparks, spark streaks (48 / s) and ds_smoke_fire01. Heat distortion
 // cards are not drawn (no such pass). GUESSED: card size = full width, grows from half of it (word 24), linear fade, colours.
-// Default: the retail FIRE is on, the smoke stage keeps the s147 puff (the retail smoke is not proven better). STILWATER_SMOKE176=1 = + the
-// retail smoke, =0 = old for both (one generic smoke puff + a flare card near the roof).
+// Default: the retail fire and the retail smoke. STILWATER_SMOKE176=2 = retail fire + the s147 smoke puff, =0 = old for both (one generic smoke puff + a flare card near the roof).
 pub fn smoke176_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("STILWATER_SMOKE176").map_or(true, |v| v.trim() != "0"))
 }
-/// The retail smoke for the Smoke stage: DEFAULT OFF (see above).
+/// The retail smoke for the Smoke stage: DEFAULT ON since s190 (looked at side by side), =2 = the s147 puff.
 pub(crate) fn retail_smoke176() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_SMOKE176").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("STILWATER_SMOKE176").map_or(true, |v| v.trim() != "0" && v.trim() != "2"))
 }
 pub(crate) const CAR_SMOKE176: &str = "cardamage-smoke";
 pub(crate) const CAR_FIRE176: &str = "cardamage-fire";

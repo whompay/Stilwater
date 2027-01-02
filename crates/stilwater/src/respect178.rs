@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! act178 (#254): the retail respect meter. STILWATER_RESPECT178 (default OFF until LOOKED; =1 on). VERIFIED in the exe + tables:
+//! act178 (#254): the retail respect meter. STILWATER_RESPECT178 (default ON since s190; =0 old). VERIFIED in the exe + tables:
 //! - every award goes through sub_824814E8: nothing before tss01 is done; award + round(award x clothing bonus); the balance stops at
 //!   99 full bars; lifetime total and balance grow together. Clothing bonus = customization_respect_levels.xtbl (the highest level the
 //!   respect of the worn clothes reaches, sub_82318EE8), in percent.
@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::activity145::on() && std::env::var("STILWATER_RESPECT178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| crate::activity145::on() && std::env::var("STILWATER_RESPECT178").map_or(true, |v| v.trim() != "0"))
 }
 const BARS: i32 = 99;
 

@@ -33,7 +33,7 @@ pub fn on() -> bool {
 }
 
 /// ui178 DRUG178 (#44): the rest of the retail drug rules (level = points that run out, screen effect, sick, melee boost, the item in
-/// the hand). DEFAULT OFF (never run in game yet); STILWATER_DRUG178=1 = on, off = the s168 state.
+/// the hand). DEFAULT ON since s190 (looked at in game); STILWATER_DRUG178=0 = the s168 state.
 ///
 /// VERIFIED (exe): every item used gets a node with `Points` left that fall to 0 over `Duration` (sub_8245C2F0); drunk = sum of the
 /// booze nodes, high = sum of the weed nodes, each fading in over 4 s for the picture (sub_8245B680, cvar 827ACEC4). From 100 points on
@@ -44,7 +44,7 @@ pub fn on() -> bool {
 /// bars were cut, so they are not shown (STILWATER_DRUGTIMER178=1 draws them for testing).
 pub fn drug178_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| on() && std::env::var("STILWATER_DRUG178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| on() && std::env::var("STILWATER_DRUG178").map_or(true, |v| v.trim() != "0"))
 }
 pub fn timer178_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();

@@ -25,10 +25,10 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
 fn env_on(name: &str, default: bool) -> bool { std::env::var(name).map_or(default, |v| v.trim() != "0") }
-pub fn gangcar178_on() -> bool { static V: OnceLock<bool> = OnceLock::new(); *V.get_or_init(|| env_on("STILWATER_GANGCAR178", false)) }
+pub fn gangcar178_on() -> bool { static V: OnceLock<bool> = OnceLock::new(); *V.get_or_init(|| env_on("STILWATER_GANGCAR178", true)) }
 /// Gang response cars during a mission too (retail: yes, the scripts steer it with notoriety_set_desired_vehicle_count). Not proven yet = off.
 pub fn gangmis178_on() -> bool { static V: OnceLock<bool> = OnceLock::new(); *V.get_or_init(|| env_on("STILWATER_GANGMIS178", false)) }
-pub fn patrol178_on() -> bool { static V: OnceLock<bool> = OnceLock::new(); *V.get_or_init(|| env_on("STILWATER_PATROL178", false)) }
+pub fn patrol178_on() -> bool { static V: OnceLock<bool> = OnceLock::new(); *V.get_or_init(|| env_on("STILWATER_PATROL178", true)) }
 /// PLAN178: a street gunman's way round the block is searched a slice per frame.
 pub fn plan178_on() -> bool { static V: OnceLock<bool> = OnceLock::new(); *V.get_or_init(|| env_on("STILWATER_PLAN178", false)) }
 
@@ -53,7 +53,7 @@ pub fn type_gang178(name: &str) -> Option<u8> {
 
 /// GANGVAR178 (STILWATER_GANGVAR178=0 = old: mission cars in a random civilian paint): VERIFIED the mission .cts files give 160 cars a
 /// '+Variant: "Gang_VK"' / Gang_LC / Gang_WR / Gang_3SS_lvl<n>.
-pub fn gangvar178_on() -> bool { static V: OnceLock<bool> = OnceLock::new(); *V.get_or_init(|| env_on("STILWATER_GANGVAR178", false)) }
+pub fn gangvar178_on() -> bool { static V: OnceLock<bool> = OnceLock::new(); *V.get_or_init(|| env_on("STILWATER_GANGVAR178", true)) }
 pub fn mission_type178(kind: String, variant: Option<&str>) -> String {
     match variant.map(|v| v.trim().trim_matches('"').trim()) {
         Some(v) if gangvar178_on() && v.to_ascii_lowercase().starts_with("gang_") => format!("{}@{}", kind.trim().to_ascii_lowercase(), v.to_ascii_lowercase()),

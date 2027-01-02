@@ -131,6 +131,10 @@ set(CODEC
   libavcodec/mdct_fixed_32.c
   libavcodec/sinewin.c
   libavcodec/wma_freqs.c
+  libavcodec/bink.c
+  libavcodec/binkdsp.c
+  libavcodec/blockdsp.c
+  libavcodec/hpeldsp.c
   libavcodec/wmaprodec.c
   libavcodec/wmadec.c
   libavcodec/wma.c
@@ -160,6 +164,8 @@ set(CODEC
   libavcodec/fft_fixed_32.c
   libavcodec/fft_init_table.c
   libavcodec/file_open.c
+  libavcodec/x86/blockdsp_init.c
+  libavcodec/x86/hpeldsp_init.c
   libavcodec/x86/constants.c
   libavcodec/x86/fdctdsp_init.c
   libavcodec/x86/fft_init.c

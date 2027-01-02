@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 /// STILWATER_TRAFFICK178: Drug Trafficking on / off.
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::activity145::on() && std::env::var("STILWATER_TRAFFICK178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| crate::activity145::on() && std::env::var("STILWATER_TRAFFICK178").map_or(true, |v| v.trim() != "0"))
 }
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// The car the player rides in as a passenger (vehicle id + 1, 0 = none): the front passenger door is his (drive.rs).

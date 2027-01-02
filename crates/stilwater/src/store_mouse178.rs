@@ -2,13 +2,13 @@
 //! ui178 STOREMOUSE178 (rows #233 #235 #236): the mouse in the store screens. The retail game is pad only; this is the PC side: the
 //! cursor is free while a store is open, hover picks a row / answer, click = purchase / yes / no / tab / legend entry, the wheel over
 //! the list scrolls it (elsewhere it zooms as before), dragging turns the player. Every action goes through the same store keys.
-//! The drawn screen registers its own click areas, so they always fit what is shown. DEFAULT OFF (never run in game yet), STILWATER_STOREMOUSE178=1 = on.
+//! The drawn screen registers its own click areas, so they always fit what is shown. DEFAULT ON since s190 (looked at in game), STILWATER_STOREMOUSE178=0 = off.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_STOREMOUSE178").is_ok_and(|v| v.trim() == "1") && crate::shops::retail())
+    *ON.get_or_init(|| std::env::var("STILWATER_STOREMOUSE178").map_or(true, |v| v.trim() != "0") && crate::shops::retail())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

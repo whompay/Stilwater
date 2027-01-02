@@ -149,7 +149,7 @@ impl OverlayGpu {
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING /* theme189: the shader multiplies, so additive quads share the pipeline */),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),

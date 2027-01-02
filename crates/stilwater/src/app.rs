@@ -1704,6 +1704,7 @@ impl Running {
             self.frontend.player_xz = [hud_pos.x, hud_pos.z]; // menu6: pause map
             self.frontend.mods_upload175(&mut self.renderer); // mods175: preview pictures
             let mut quads = self.frontend.quads(self.hud.hud.font_big.as_ref(), w, h);
+            self.frontend.theme_upload189(&mut self.renderer); // theme189
             let mut movie148 = false; // coord148 PRELOAD148
             if self.frontend.wants_menu_movie() {
                 movie148 = self.menu_movie.draw(&mut self.renderer, &mut quads, false); // menu11: retail backdrop movie

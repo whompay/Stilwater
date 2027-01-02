@@ -184,6 +184,13 @@ impl Rd<'_> {
 }
 
 impl Font {
+    /// For fonts that only have capitals: small letters show the capital.
+    pub fn small_as_capitals(&mut self) {
+        for (small, big) in (0x61..=0x7A).chain(0xE0..=0xFE).map(|c| (c, c - 0x20)) {
+            if let Some(&i) = self.by_code.get(&big) { self.by_code.insert(small, i); }
+        }
+    }
+
     /// Parse a whole `.vf3_xbox2` or `.vf3_pc` file.
     pub fn parse(data: &[u8]) -> Result<Self, Error> {
         if data.len() < HEADER_SIZE {

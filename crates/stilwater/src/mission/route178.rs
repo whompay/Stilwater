@@ -3,14 +3,14 @@
 //! a truck stopped in or beside a junction then got a lane it is not on, and - no U-turns - a 1100 point route across the city
 //! (lc02 'Escort the truck to the garage', 18456). Now every lane near the car is a possible start, each with the cost of getting
 //! onto it (distance, turning round), lanes on another level are left out, and the shortest whole trip wins.
-//! Turn costs are GUESSED (the retail AI planner is not decoded). DEFAULT OFF: never run in game. STILWATER_JAM178=1 = on.
+//! Turn costs are GUESSED (the retail AI planner is not decoded). DEFAULT ON since s190 (lc02 completed), STILWATER_JAM178=0 = old.
 use glam::Vec3;
 use std::cmp::Ordering;
 use stilwater_traffic2::LaneGraph;
 
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("STILWATER_JAM178").is_ok_and(|v| v.trim() == "1"))
+    *ON.get_or_init(|| std::env::var("STILWATER_JAM178").map_or(true, |v| v.trim() != "0"))
 }
 
 #[derive(PartialEq)]

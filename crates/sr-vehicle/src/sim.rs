@@ -109,12 +109,14 @@ pub struct SimTuning {
 ///   or 10 deg/s, and under throttle gives back Drifting_Conserve_Speed_Factor of the speed the tyres took; handbrake + throttle
 ///   below 5 mph on a `Burnout_Possible` car = burnout (driven tyres 5 % grip, steering turns the car up to 45 deg/s = donut);
 ///   released after >= 3 s under throttle it launches the car with +30 mph.
-/// DEFAULT OFF: never run or measured. STILWATER_HANDL178=15 = all, a number = that mask, unset / 0 = old model.
+/// DEFAULT 7 since s190 (gearbox + spin damping + tyres, measured on 78 cars: handbrake turns are slides that can be held, before most cars spun
+/// round). Bit 8 (handbrake / burnout rules) stays OFF: handbrake + gas took 80 km/h down to 11-17 within a second and the donut turned with 15-21
+/// instead of the 45 deg/s of the exe. STILWATER_HANDL178=0 = old model, 15 = all.
 pub fn handl178() -> u8 {
     static ON: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("STILWATER_HANDL178").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(HANDL178_DEFAULT))
 }
-const HANDL178_DEFAULT: u8 = 0;
+const HANDL178_DEFAULT: u8 = 7;
 /// Retail constants (exe .rdata, VERIFIED): drift end / start speed (10 / 25 mph), end / start yaw rate (10 / 30 deg/s).
 const DRIFT178: [f32; 4] = [4.4704, 11.176, 0.17453, 0.52359];
 /// Burnout: start below 5 mph; driven tyre friction factor; seconds to full grip after it; hold time for the launch; launch m/s (30 mph);
